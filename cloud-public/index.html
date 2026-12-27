@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <title>A 股主板均线筛选</title>
-    <link rel="stylesheet" href="./app.css?v=3">
+    <link rel="stylesheet" href="./app.css?v=4">
   </head>
   <body>
     <header class="topbar">
@@ -14,7 +14,7 @@
           <span class="brand-mark">MA</span>
           <span>
             <strong>主板均线筛选</strong>
-            <small>每日行情 · 变量 y</small>
+            <small>每日扫描 · 分钟刷新 · 变量 y</small>
           </span>
         </a>
         <div class="market-status">
@@ -28,7 +28,7 @@
       <section class="hero">
         <div class="hero-copy">
           <span class="eyebrow">A-SHARE MAIN BOARD SCREENER</span>
-          <h1>用最新收盘价，筛出均线紧密向上的主板股票</h1>
+          <h1>用最新价格，筛出均线紧密向上的主板股票</h1>
           <p>
             固定判断 <strong>x 与 MA30、MA60、MA250</strong> 的位置，
             并通过变量 <strong>y</strong> 调整
@@ -123,13 +123,13 @@
         <div class="action-row">
           <button type="button" class="button primary" id="refreshButton">
             <span class="button-icon" aria-hidden="true">↻</span>
-            更新最新行情
+            立即刷新
           </button>
           <button type="button" class="button secondary" id="exportButton">
             导出当前结果 CSV
           </button>
           <span class="update-note" id="updateNote">
-            页面显示数据来自最近一次完整收盘行情
+            每 60 秒自动检查 · 可随时立即刷新
           </span>
         </div>
 
@@ -148,7 +148,7 @@
 
       <section class="stats-grid" aria-label="筛选统计">
         <article class="stat-card">
-          <span>最新完整交易日</span>
+          <span>行情交易日</span>
           <strong id="marketDate">--</strong>
           <small id="marketDateNote">等待数据</small>
         </article>
@@ -223,7 +223,7 @@
       <section class="notes-card">
         <div>
           <span class="section-kicker">筛选口径</span>
-          <h2>固定规则与每日更新</h2>
+          <h2>固定规则与刷新方式</h2>
         </div>
         <div class="notes-grid">
           <p>
@@ -233,8 +233,10 @@
             价格均采用前复权日线；所有比较均为严格大于，差值条件为严格小于。
           </p>
           <p>
-            工作日 16:15 后，只要本网页服务正在运行，会自动获取最新完整交易日行情；
-            也可随时点击“更新最新行情”。
+            交易时段每 60 秒自动检查，也可随时点击“立即刷新”；实时价格会基于最近完整历史行情重算均线。
+          </p>
+          <p>
+            每日收盘后执行一次全市场历史行情扫描。非交易时段、周末和节假日显示最近完整交易日，不生成伪实时数据。
           </p>
           <p>
             RSI、MACD、波动率和 MA20 不参与固定筛选。附加均线方向默认关闭。
@@ -247,7 +249,7 @@
       <p>本工具只执行条件筛选，不构成投资建议。行情接口临时波动时可重新更新。</p>
     </footer>
 
-    <script src="./snapshot-data.js?v=3"></script>
-    <script type="module" src="./app.js?v=3"></script>
+    <script src="./snapshot-data.js?v=4"></script>
+    <script type="module" src="./app.js?v=4"></script>
   </body>
 </html>

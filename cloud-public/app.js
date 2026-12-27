@@ -30,6 +30,8 @@ const elements = {
 };
 const isStaticDeployment =
   window.__SCREENER_STATIC_DEPLOYMENT__ === true;
+const REFRESH_BUTTON_HTML =
+  '<span class="button-icon" aria-hidden="true">↻</span>立即刷新';
 
 const state = {
   y: 0.03,
@@ -40,6 +42,7 @@ const state = {
   statusTimer: null,
   wasRunning: false,
   autoStartAttempted: false,
+  refreshing: false,
 };
 
 function formatY(value) {
@@ -75,6 +78,23 @@ function formatDateTime(value) {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+function formatClockTime(value) {
+  if (!value) {
+    return "--";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
     hourCycle: "h23",
   }).format(date);
 }
@@ -232,6 +252,11 @@ function buildLocalScreen(dataset, y) {
     yText: y.toFixed(3),
     marketDate: dataset.marketDate,
     generatedAt: dataset.generatedAt,
+    refreshedAt: dataset.refreshedAt ?? dataset.generatedAt,
+    quoteTime: dataset.quoteTime ?? null,
+    realtime: dataset.realtime === true,
+    baseMarketDate: dataset.baseMarketDate ?? dataset.marketDate,
+    baselineStale: dataset.baselineStale === true,
     universeCount: dataset.rows.length,
     validMetricCount: evaluated.filter((item) => item.row).length,
     matchedCount: rows.length,
@@ -357,7 +382,16 @@ function renderScreen() {
     return;
   }
   elements.marketDate.textContent = state.screen.marketDate;
-  elements.marketDateNote.textContent = "已使用完整收盘行情";
+  if (state.screen.realtime) {
+    elements.marketDateNote.textContent = `盘中实时行情 · ${formatDateTime(
+      state.screen.quoteTime ?? state.screen.refreshedAt,
+    )}`;
+  } else if (state.screen.baselineStale) {
+    elements.marketDateNote.textContent =
+      "完整历史基线待收盘更新 · 显示最近可用交易日";
+  } else {
+    elements.marketDateNote.textContent = "显示最近完整交易日行情";
+  }
   elements.universeCount.textContent = state.screen.universeCount.toLocaleString(
     "zh-CN",
   );
@@ -365,10 +399,14 @@ function renderScreen() {
     state.screen.errorCount > 0
       ? `数据获取失败 ${state.screen.errorCount} 只`
       : "数据获取失败 0 只";
-  elements.lastUpdated.textContent = `数据更新时间：${formatDateTime(
-    state.screen.generatedAt,
+  elements.lastUpdated.textContent = `最近刷新：${formatClockTime(
+    state.screen.refreshedAt,
   )}`;
-  elements.updateNote.textContent = `当前按 y = ${state.screen.yText} 实时判断`;
+  elements.updateNote.textContent = isStaticDeployment
+    ? `每 60 秒自动检查 · 最近刷新 ${formatClockTime(
+        state.screen.refreshedAt,
+      )}`
+    : `当前按 y = ${state.screen.yText} 实时判断`;
   renderTable();
 }
 
@@ -470,13 +508,13 @@ function updateProgress(job) {
       : job.message || "正在获取主板股票列表…";
   elements.progressBar.style.width = `${Math.max(3, job.progress)}%`;
   elements.refreshButton.disabled = true;
-  elements.refreshButton.textContent = "正在更新…";
+  elements.refreshButton.textContent = "正在刷新…";
 }
 
 async function startRefresh({ allowAlreadyRunning = false } = {}) {
   clearError();
   elements.refreshButton.disabled = true;
-  elements.refreshButton.textContent = "正在更新…";
+  elements.refreshButton.textContent = "正在刷新…";
   elements.progressPanel.hidden = false;
   elements.progressTitle.textContent = "正在更新最新行情";
   elements.progressDetail.textContent = "正在启动行情扫描任务…";
@@ -506,8 +544,7 @@ async function startRefresh({ allowAlreadyRunning = false } = {}) {
     pollJob();
   } catch (error) {
     elements.refreshButton.disabled = false;
-    elements.refreshButton.innerHTML =
-      '<span class="button-icon" aria-hidden="true">↻</span>更新最新行情';
+    elements.refreshButton.innerHTML = REFRESH_BUTTON_HTML;
     elements.progressPanel.hidden = true;
     showError(error.message);
   }
@@ -531,8 +568,7 @@ function pollJob() {
       }
 
       elements.refreshButton.disabled = false;
-      elements.refreshButton.innerHTML =
-        '<span class="button-icon" aria-hidden="true">↻</span>更新最新行情';
+      elements.refreshButton.innerHTML = REFRESH_BUTTON_HTML;
       state.wasRunning = false;
       if (payload.job.error) {
         showError(payload.job.error);
@@ -568,28 +604,101 @@ function reloadSnapshot() {
   });
 }
 
-async function refreshCloudSnapshot() {
-  try {
-    const response = await fetchWithTimeout(
-      "/.netlify/functions/snapshot",
-      { cache: "no-store" },
-      30000,
-    );
-    if (!response.ok) {
-      return;
-    }
-    const dataset = await response.json();
-    if (!dataset || !Array.isArray(dataset.rows)) {
-      return;
-    }
-    state.dataset = normalizeSnapshot(dataset);
-    state.screen = buildLocalScreen(state.dataset, state.y);
-    renderScreen();
+function setCloudRefreshBusy(busy) {
+  state.refreshing = busy;
+  elements.refreshButton.disabled = busy;
+  elements.refreshButton.replaceChildren();
+  elements.statusDot.classList.toggle("is-busy", busy);
+  if (busy) {
+    elements.refreshButton.textContent = "正在刷新…";
+    elements.statusText.textContent = "正在检查最新行情";
+  } else {
     elements.statusDot.classList.remove("is-busy");
-    elements.statusDot.classList.add("is-ready");
-    elements.statusText.textContent = `云端行情已更新 · ${dataset.marketDate}`;
+    elements.refreshButton.innerHTML = REFRESH_BUTTON_HTML;
+  }
+}
+
+function applyCloudDataset(dataset) {
+  state.dataset = normalizeSnapshot(dataset);
+  state.screen = buildLocalScreen(state.dataset, state.y);
+  renderScreen();
+  elements.statusDot.classList.remove("is-busy");
+  elements.statusDot.classList.add("is-ready");
+  elements.statusText.textContent = dataset.realtime
+    ? `盘中实时行情 · ${dataset.marketDate}`
+    : `完整收盘行情 · ${dataset.marketDate}`;
+}
+
+function shouldApplyFallback(dataset) {
+  if (!state.dataset) {
+    return true;
+  }
+  if (!dataset.marketDate || !state.dataset.marketDate) {
+    return true;
+  }
+  if (dataset.marketDate > state.dataset.marketDate) {
+    return true;
+  }
+  return (
+    dataset.marketDate === state.dataset.marketDate &&
+    (!state.dataset.realtime || dataset.realtime === true)
+  );
+}
+
+async function fetchCloudDataset(path, timeoutMs) {
+  const response = await fetchWithTimeout(
+    path,
+    { cache: "no-store" },
+    timeoutMs,
+  );
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(payload?.error || "行情接口暂时不可用");
+  }
+  if (!payload || !Array.isArray(payload.rows)) {
+    throw new Error("行情接口返回的数据无效");
+  }
+  return payload;
+}
+
+async function refreshCloudSnapshot({ force = false, manual = false } = {}) {
+  if (state.refreshing) {
+    return;
+  }
+  if (manual) {
+    clearError();
+  }
+  setCloudRefreshBusy(true);
+  try {
+    const dataset = await fetchCloudDataset(
+      `/.netlify/functions/live-snapshot${force ? "?force=1" : ""}`,
+      35000,
+    );
+    applyCloudDataset(dataset);
   } catch {
-    // 首屏静态快照已经可用，云端刷新失败时保持当前结果。
+    try {
+      const fallback = await fetchCloudDataset(
+        "/.netlify/functions/snapshot",
+        12000,
+      );
+      if (shouldApplyFallback(fallback)) {
+        applyCloudDataset(fallback);
+      }
+    } catch {
+      // 已有首屏快照或上一份实时快照时，不因接口临时失败清空结果。
+    }
+    if (state.screen) {
+      elements.statusDot.classList.remove("is-busy");
+      elements.statusDot.classList.add("is-ready");
+      elements.statusText.textContent = state.screen.realtime
+        ? `盘中实时行情 · ${state.screen.marketDate}`
+        : `完整收盘行情 · ${state.screen.marketDate}`;
+    }
+    if (manual) {
+      showError("实时行情暂时不可用，已保留最近可用数据，请稍后重试。");
+    }
+  } finally {
+    setCloudRefreshBusy(false);
   }
 }
 
@@ -670,7 +779,13 @@ elements.presets.forEach((button) => {
 
 elements.angleToggle.addEventListener("change", renderTable);
 elements.searchInput.addEventListener("input", renderTable);
-elements.refreshButton.addEventListener("click", startRefresh);
+elements.refreshButton.addEventListener("click", () => {
+  if (isStaticDeployment) {
+    refreshCloudSnapshot({ force: true, manual: true });
+  } else {
+    startRefresh();
+  }
+});
 elements.exportButton.addEventListener("click", exportCsv);
 
 setY(0.03, { load: false });
@@ -683,10 +798,10 @@ if (state.dataset) {
     : `本地行情已加载 · ${state.screen.marketDate}`;
 }
 if (isStaticDeployment) {
-  elements.refreshButton.hidden = true;
-  elements.updateNote.textContent = "每个交易日由云端自动更新";
+  elements.refreshButton.hidden = false;
+  elements.updateNote.textContent = "每 60 秒自动检查 · 可随时立即刷新";
   refreshCloudSnapshot();
-  state.statusTimer = setInterval(refreshCloudSnapshot, 10 * 60_000);
+  state.statusTimer = setInterval(refreshCloudSnapshot, 60_000);
 } else {
   fetchStatus().then((status) => {
     if (status?.dataset && !state.screen) {

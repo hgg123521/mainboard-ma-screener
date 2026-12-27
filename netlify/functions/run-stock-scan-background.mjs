@@ -8,6 +8,7 @@ import {
   parseOptions,
   run,
 } from "../../screen_shenzhen_gas_profile.mjs";
+import { buildLiveBaseline } from "../../intraday_snapshot.mjs";
 import { compactSnapshot } from "../../snapshot_format.mjs";
 
 export default async function runStockScan(request) {
@@ -55,10 +56,20 @@ export default async function runStockScan(request) {
 
   await run(options);
   const dataset = JSON.parse(await readFile(jsonOutput, "utf8"));
-  await store.setJSON("latest", compactSnapshot(dataset));
+  const snapshot = compactSnapshot(dataset);
+  const liveBaseline = buildLiveBaseline(dataset);
+  await Promise.all([
+    store.setJSON("latest", snapshot),
+    store.setJSON("latest-live", {
+      ...snapshot,
+      refreshedAt: snapshot.generatedAt,
+      realtime: false,
+    }),
+    store.setJSON("live-baseline", liveBaseline),
+  ]);
 
   console.log(
-    `行情更新完成：${dataset.marketDate}，${dataset.rows.length} 只，失败 ${dataset.errorCount} 只`,
+    `行情更新完成：${dataset.marketDate}，${dataset.rows.length} 只，失败 ${dataset.errorCount} 只，实时基线 ${liveBaseline.total} 只`,
   );
   return new Response(null, { status: 202 });
 }

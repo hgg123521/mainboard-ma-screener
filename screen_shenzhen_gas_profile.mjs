@@ -10,6 +10,7 @@ import {
   mapWithConcurrency,
   resolveMarketDate,
 } from "./stock_screener.mjs";
+import { buildLiveBaselineMetrics } from "./intraday_snapshot.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_OUTPUT = path.join(
@@ -586,6 +587,7 @@ async function run(options) {
           ...stock,
           marketDate,
           ...(evaluation.metrics ?? {}),
+          liveBase: buildLiveBaselineMetrics(bars, marketDate),
           status: evaluation.status,
           matchLevel: evaluation.matchLevel ?? "",
           reason: evaluation.reason,

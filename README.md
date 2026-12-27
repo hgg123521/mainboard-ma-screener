@@ -33,8 +33,9 @@ https://mainboard-ma-screener.netlify.app
 ```
 
 在线版部署在 Netlify，不依赖本机开机或本地网页服务。页面首屏使用随站点
-发布的紧凑行情快照，因此电脑关闭后仍可访问；浏览器随后会在后台检查云端
-快照，每 10 分钟最多检查一次。
+发布的紧凑行情快照，因此电脑关闭后仍可访问。交易时段页面每 60 秒自动检查
+实时行情，也可以点击“立即刷新”；服务端约每分钟获取一次全市场批量价格，
+并用最近完整历史行情基线重算 MA30、MA60 和 MA250。
 
 云端自动更新安排在上海时间周一至周五 16:30：
 
@@ -44,6 +45,11 @@ https://mainboard-ma-screener.netlify.app
 
 节假日按接口返回的最近完整交易日处理。站点只展示机械筛选结果，页面中的
 `y` 可在 `0.010～0.050` 之间即时调整。
+
+实时行情与收盘扫描分开处理：盘中只更新当前价和由当前价影响的均线；每日
+收盘后仍执行一次完整历史 K 线扫描并重建下一交易日所需基线。非交易时段、
+周末或节假日显示最近完整交易日，不伪造新交易日数据；实时源临时失败时保留
+最近可用快照。
 
 ## 本地网页
 
@@ -80,7 +86,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\start_web_screener.ps1
 - 调整 `y` 后在浏览器端即时重算，不会每次重新下载全市场行情。
 - 搜索股票代码或名称。
 - 导出当前筛选结果为 UTF-8 CSV，可直接用 Excel 打开。
-- 点击“更新最新行情”重新扫描全部沪深主板股票。
+- 点击“立即刷新”获取最新可用行情；在线版强制检查实时行情，本地版重新扫描。
 - 显示行情交易日、扫描数量、数据失败数量和每只股票的均线指标。
 
 ## 每日更新
@@ -119,7 +125,7 @@ node screen_shenzhen_gas_profile.mjs `
 运行测试：
 
 ```powershell
-node --test stock_screener.test.mjs snapshot_format.test.mjs
+node --test stock_screener.test.mjs snapshot_format.test.mjs intraday_snapshot.test.mjs
 ```
 
 ## 计算口径
@@ -134,7 +140,7 @@ node --test stock_screener.test.mjs snapshot_format.test.mjs
 - 行情默认使用腾讯前复权日线；接口临时失败时切换为新浪日线和新浪复权因子。
 
 程序包含超时、重试和单只股票失败隔离。最终结果中的“数据获取失败”应为
-0；若网络短暂不稳定，可稍后在网页中点击“更新最新行情”。
+0；若网络短暂不稳定，可稍后在网页中点击“立即刷新”。
 
 ## 旧版深圳燃气轮廓工具
 
