@@ -1,0 +1,21 @@
+{
+  "name": "a-share-main-board-screener",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A-share main board stock screener based on MA30, MA60 and MA250.",
+  "scripts": {
+    "start": "node stock_screener.mjs",
+    "screen:gas": "node screen_shenzhen_gas_profile.mjs",
+    "screen:gas:daily": "powershell -NoProfile -ExecutionPolicy Bypass -File ./run_daily_screen.ps1",
+    "web": "node web_screener_server.mjs",
+    "build:cloud": "node build_cloud_site.mjs",
+    "test": "node --test stock_screener.test.mjs snapshot_format.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  }
+}

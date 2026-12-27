@@ -1,0 +1,10 @@
+# Local Netlify folder
+.netlify
+
+# Dependencies and runtime files
+node_modules/
+logs/
+*.log
+*.pid
+.env
+.env.*

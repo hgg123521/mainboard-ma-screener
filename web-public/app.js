@@ -1,0 +1,697 @@
+const elements = {
+  ySlider: document.querySelector("#ySlider"),
+  yInput: document.querySelector("#yInput"),
+  currentY: document.querySelector("#currentY"),
+  statY: document.querySelector("#statY"),
+  presets: [...document.querySelectorAll(".preset")],
+  angleToggle: document.querySelector("#angleToggle"),
+  refreshButton: document.querySelector("#refreshButton"),
+  exportButton: document.querySelector("#exportButton"),
+  searchInput: document.querySelector("#searchInput"),
+  progressPanel: document.querySelector("#progressPanel"),
+  progressTitle: document.querySelector("#progressTitle"),
+  progressDetail: document.querySelector("#progressDetail"),
+  progressBar: document.querySelector("#progressBar"),
+  errorBanner: document.querySelector("#errorBanner"),
+  statusDot: document.querySelector("#statusDot"),
+  statusText: document.querySelector("#statusText"),
+  marketDate: document.querySelector("#marketDate"),
+  marketDateNote: document.querySelector("#marketDateNote"),
+  matchedCount: document.querySelector("#matchedCount"),
+  universeCount: document.querySelector("#universeCount"),
+  universeNote: document.querySelector("#universeNote"),
+  resultCount: document.querySelector("#resultCount"),
+  resultsBody: document.querySelector("#resultsBody"),
+  emptyState: document.querySelector("#emptyState"),
+  emptyTitle: document.querySelector("#emptyTitle"),
+  emptyText: document.querySelector("#emptyText"),
+  lastUpdated: document.querySelector("#lastUpdated"),
+  updateNote: document.querySelector("#updateNote"),
+};
+const isStaticDeployment =
+  window.__SCREENER_STATIC_DEPLOYMENT__ === true;
+
+const state = {
+  y: 0.03,
+  dataset: normalizeSnapshot(window.__SCREENER_SNAPSHOT__ ?? null),
+  screen: null,
+  requestSequence: 0,
+  pollTimer: null,
+  statusTimer: null,
+  wasRunning: false,
+  autoStartAttempted: false,
+};
+
+function formatY(value) {
+  return Number(value).toFixed(3);
+}
+
+function formatPrice(value) {
+  return Number.isFinite(value) ? value.toFixed(2) : "--";
+}
+
+function formatMa(value) {
+  return Number.isFinite(value) ? value.toFixed(3) : "--";
+}
+
+function formatPercent(value, digits = 2) {
+  if (!Number.isFinite(value)) {
+    return "--";
+  }
+  return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}%`;
+}
+
+function formatDateTime(value) {
+  if (!value) {
+    return "--";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+function normalizeY(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    return state.y;
+  }
+  const rounded = Number(parsed.toFixed(3));
+  return Math.min(0.05, Math.max(0.01, rounded));
+}
+
+function updateSliderTrack() {
+  const percentage = ((state.y - 0.01) / 0.04) * 100;
+  elements.ySlider.style.setProperty("--range-progress", `${percentage}%`);
+}
+
+function setY(value, { load = true } = {}) {
+  const nextY = normalizeY(value);
+  state.y = nextY;
+  const text = formatY(nextY);
+  elements.ySlider.value = text;
+  elements.yInput.value = text;
+  elements.currentY.textContent = text;
+  elements.statY.textContent = text;
+  elements.presets.forEach((button) => {
+    button.classList.toggle("is-active", Number(button.dataset.y) === nextY);
+  });
+  updateSliderTrack();
+  if (load) {
+    loadScreen();
+  }
+}
+
+function showError(message) {
+  elements.errorBanner.textContent = message;
+  elements.errorBanner.hidden = false;
+}
+
+function clearError() {
+  elements.errorBanner.hidden = true;
+  elements.errorBanner.textContent = "";
+}
+
+async function fetchWithTimeout(resource, options = {}, timeoutMs = 6000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(resource, { ...options, signal: controller.signal });
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error("请求超时");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function finiteNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function normalizeSnapshot(dataset) {
+  if (
+    !dataset ||
+    !Array.isArray(dataset.rows) ||
+    !Array.isArray(dataset.columns) ||
+    !Array.isArray(dataset.rows[0])
+  ) {
+    return dataset;
+  }
+
+  const columns = Object.fromEntries(
+    dataset.columns.map((column, index) => [column, index]),
+  );
+  const valueAt = (row, column) => row[columns[column]];
+  const rows = dataset.rows.map((row) => ({
+    code: valueAt(row, "code"),
+    name: valueAt(row, "name"),
+    marketDate: dataset.marketDate,
+    close: valueAt(row, "close"),
+    ma30: valueAt(row, "ma30"),
+    ma60: valueAt(row, "ma60"),
+    ma250: valueAt(row, "ma250"),
+    gapToPrice: valueAt(row, "gapToPrice"),
+    baseOk: Number(valueAt(row, "baseOk")) === 1,
+    angleMask: Number(valueAt(row, "angleMask")),
+    ma30Slope20Pct: valueAt(row, "ma30Slope20Pct"),
+    ma60Slope20Pct: valueAt(row, "ma60Slope20Pct"),
+  }));
+
+  return { ...dataset, rows };
+}
+
+function buildLocalScreen(dataset, y) {
+  const evaluated = dataset.rows.map((row) => {
+    const close = finiteNumber(row.close);
+    const ma30 = finiteNumber(row.ma30);
+    const ma60 = finiteNumber(row.ma60);
+    const ma250 = finiteNumber(row.ma250);
+    if ([close, ma30, ma60, ma250].some((value) => value === null)) {
+      return { matched: false };
+    }
+    const gap = ma30 - ma60;
+    const savedGapToPrice = finiteNumber(row.gapToPrice);
+    const gapToPrice =
+      savedGapToPrice === null ? gap / close : savedGapToPrice;
+    const baseOk =
+      typeof row.baseOk === "boolean"
+        ? row.baseOk
+        : close > ma30 &&
+          close > ma60 &&
+          close > ma250 &&
+          ma30 > ma60;
+    const matched = baseOk && gapToPrice < y;
+    if (!matched) {
+      return { matched: false };
+    }
+    return {
+      matched: true,
+      row: {
+        code: row.code,
+        name: String(row.name ?? "").replace(/^XD/, ""),
+        marketDate: row.marketDate,
+        close,
+        ma30,
+        ma60,
+        ma250,
+        gap,
+        gapToPrice,
+        gapPercent: gapToPrice * 100,
+        ma30Slope5Pct: finiteNumber(row.ma30Slope5Pct),
+        ma60Slope5Pct: finiteNumber(row.ma60Slope5Pct),
+        ma30Slope20Pct: finiteNumber(row.ma30Slope20Pct),
+        ma60Slope20Pct: finiteNumber(row.ma60Slope20Pct),
+        angleMask: Number.isInteger(row.angleMask)
+          ? row.angleMask
+          : null,
+      },
+    };
+  });
+  const rows = evaluated
+    .filter((item) => item.matched)
+    .map((item) => item.row)
+    .sort(
+      (left, right) =>
+        left.gapToPrice - right.gapToPrice ||
+        left.code.localeCompare(right.code),
+    );
+  return {
+    y,
+    yText: y.toFixed(3),
+    marketDate: dataset.marketDate,
+    generatedAt: dataset.generatedAt,
+    universeCount: dataset.rows.length,
+    validMetricCount: evaluated.filter((item) => item.row).length,
+    matchedCount: rows.length,
+    rejectedCount: dataset.rows.length - rows.length,
+    errorCount: dataset.rows.filter((row) => row.status === "error").length,
+    rows,
+  };
+}
+
+function encodeCsvCell(value) {
+  const text = value === null || value === undefined ? "" : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+function filteredRows() {
+  if (!state.screen) {
+    return [];
+  }
+  const query = elements.searchInput.value.trim().toLowerCase();
+  const requireAngle = elements.angleToggle.checked;
+  return state.screen.rows.filter((row) => {
+    const matchesSearch =
+      !query ||
+      row.code.toLowerCase().includes(query) ||
+      row.name.toLowerCase().includes(query);
+    if (!matchesSearch) {
+      return false;
+    }
+    if (!requireAngle) {
+      return true;
+    }
+    if (Number.isInteger(row.angleMask)) {
+      return (row.angleMask & 15) === 15;
+    }
+    return (
+      row.ma30Slope5Pct > 0 &&
+      row.ma60Slope5Pct > 0 &&
+      row.ma30Slope20Pct > 0 &&
+      row.ma60Slope20Pct > 0
+    );
+  });
+}
+
+function makeCell(content, className = "") {
+  const cell = document.createElement("td");
+  if (className) {
+    cell.className = className;
+  }
+  if (content instanceof Node) {
+    cell.append(content);
+  } else {
+    cell.textContent = content;
+  }
+  return cell;
+}
+
+function renderTable() {
+  if (!state.screen) {
+    return;
+  }
+  const rows = filteredRows();
+  elements.resultsBody.replaceChildren();
+
+  for (const [index, row] of rows.entries()) {
+    const tableRow = document.createElement("tr");
+    tableRow.append(makeCell(String(index + 1).padStart(2, "0"), "rank"));
+
+    const stockCell = document.createElement("td");
+    stockCell.className = "stock-cell";
+    const name = document.createElement("strong");
+    name.textContent = row.name;
+    const code = document.createElement("small");
+    code.textContent = row.code;
+    stockCell.append(name, code);
+    tableRow.append(stockCell);
+
+    tableRow.append(makeCell(formatPrice(row.close)));
+    tableRow.append(makeCell(formatMa(row.ma30)));
+    tableRow.append(makeCell(formatMa(row.ma60)));
+    tableRow.append(makeCell(formatMa(row.ma250)));
+
+    const gapCell = document.createElement("td");
+    const gapBadge = document.createElement("span");
+    gapBadge.className = "gap-badge";
+    gapBadge.textContent = `${row.gapToPrice.toFixed(3)}x`;
+    gapBadge.title = `差值占股价 ${row.gapPercent.toFixed(3)}%`;
+    gapCell.append(gapBadge);
+    tableRow.append(gapCell);
+
+    const ma30Slope = makeCell(formatPercent(row.ma30Slope20Pct));
+    ma30Slope.className =
+      row.ma30Slope20Pct > 0 ? "slope-up" : "slope-down";
+    const ma60Slope = makeCell(formatPercent(row.ma60Slope20Pct));
+    ma60Slope.className =
+      row.ma60Slope20Pct > 0 ? "slope-up" : "slope-down";
+    tableRow.append(ma30Slope, ma60Slope);
+    elements.resultsBody.append(tableRow);
+  }
+
+  const hasRows = rows.length > 0;
+  elements.emptyState.hidden = hasRows;
+  document.querySelector(".table-wrap").hidden = !hasRows;
+  elements.matchedCount.textContent = String(rows.length);
+  elements.resultCount.textContent =
+    rows.length === state.screen.matchedCount && !elements.searchInput.value
+      ? `共 ${rows.length} 只`
+      : `显示 ${rows.length} / ${state.screen.matchedCount} 只`;
+
+  if (!hasRows && elements.searchInput.value) {
+    elements.emptyTitle.textContent = "没有搜索到匹配股票";
+    elements.emptyText.textContent = "请检查股票代码或名称，或清空搜索框。";
+  } else if (!hasRows && elements.angleToggle.checked) {
+    elements.emptyTitle.textContent = "附加方向条件下暂无股票";
+    elements.emptyText.textContent = "关闭“附加均线方向”可查看仅满足五项固定条件的结果。";
+  } else {
+    elements.emptyTitle.textContent = "没有符合条件的股票";
+    elements.emptyText.textContent = "可以尝试调大 y，或等待最新交易日行情更新。";
+  }
+}
+
+function renderScreen() {
+  if (!state.screen) {
+    return;
+  }
+  elements.marketDate.textContent = state.screen.marketDate;
+  elements.marketDateNote.textContent = "已使用完整收盘行情";
+  elements.universeCount.textContent = state.screen.universeCount.toLocaleString(
+    "zh-CN",
+  );
+  elements.universeNote.textContent =
+    state.screen.errorCount > 0
+      ? `数据获取失败 ${state.screen.errorCount} 只`
+      : "数据获取失败 0 只";
+  elements.lastUpdated.textContent = `数据更新时间：${formatDateTime(
+    state.screen.generatedAt,
+  )}`;
+  elements.updateNote.textContent = `当前按 y = ${state.screen.yText} 实时判断`;
+  renderTable();
+}
+
+async function loadScreen() {
+  const sequence = ++state.requestSequence;
+  clearError();
+  try {
+    if (state.dataset) {
+      if (sequence !== state.requestSequence) {
+        return;
+      }
+      state.screen = buildLocalScreen(state.dataset, state.y);
+      renderScreen();
+      return;
+    }
+    const response = await fetchWithTimeout(
+      `/api/screen?y=${encodeURIComponent(formatY(state.y))}`,
+      { cache: "no-store" },
+    );
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      throw new Error(payload.error || "筛选请求失败");
+    }
+    if (sequence !== state.requestSequence) {
+      return;
+    }
+    state.screen = payload;
+    renderScreen();
+  } catch (error) {
+    showError(error.message || "无法加载筛选结果");
+  }
+}
+
+async function fetchStatus() {
+  let payload;
+  try {
+    const response = await fetchWithTimeout("/api/status", {
+      cache: "no-store",
+    });
+    payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      throw new Error(payload.error || "无法连接本地服务");
+    }
+
+    document.querySelector("#statusDot").classList.remove("is-ready", "is-busy");
+    if (payload.job.running) {
+      elements.statusDot.classList.add("is-busy");
+      elements.statusText.textContent = payload.job.message || "正在更新行情";
+    } else if (payload.dataset) {
+      elements.statusDot.classList.add("is-ready");
+      elements.statusText.textContent = `数据就绪 · ${payload.dataset.marketDate}`;
+    }
+
+    if (
+      !payload.dataset &&
+      !payload.job.running &&
+      !state.autoStartAttempted
+    ) {
+      state.autoStartAttempted = true;
+      await startRefresh({ allowAlreadyRunning: true });
+      return payload;
+    }
+    updateProgress(payload.job);
+
+    if (state.wasRunning && !payload.job.running) {
+      state.wasRunning = false;
+      if (payload.job.error) {
+        showError(payload.job.error);
+      } else {
+        elements.progressPanel.hidden = true;
+        await loadScreen();
+      }
+    }
+    state.wasRunning = payload.job.running;
+    return payload;
+  } catch (error) {
+    elements.statusDot.classList.remove("is-ready", "is-busy");
+    if (state.screen) {
+      elements.statusDot.classList.add("is-ready");
+      elements.statusText.textContent = `本地行情已加载 · ${state.screen.marketDate}`;
+    } else {
+      elements.statusText.textContent = "本地服务连接失败";
+      showError(error.message);
+    }
+    return null;
+  }
+}
+
+function updateProgress(job) {
+  if (!job.running) {
+    return;
+  }
+  elements.progressPanel.hidden = false;
+  elements.progressTitle.textContent =
+    job.trigger === "auto" ? "正在自动更新最新行情" : "正在更新最新行情";
+  elements.progressDetail.textContent =
+    job.total > 0
+      ? `${job.message} · ${job.progress.toFixed(1)}%`
+      : job.message || "正在获取主板股票列表…";
+  elements.progressBar.style.width = `${Math.max(3, job.progress)}%`;
+  elements.refreshButton.disabled = true;
+  elements.refreshButton.textContent = "正在更新…";
+}
+
+async function startRefresh({ allowAlreadyRunning = false } = {}) {
+  clearError();
+  elements.refreshButton.disabled = true;
+  elements.refreshButton.textContent = "正在更新…";
+  elements.progressPanel.hidden = false;
+  elements.progressTitle.textContent = "正在更新最新行情";
+  elements.progressDetail.textContent = "正在启动行情扫描任务…";
+  elements.progressBar.style.width = "3%";
+
+  try {
+    const response = await fetchWithTimeout("/api/refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ y: formatY(state.y) }),
+    });
+    const payload = await response.json();
+    if (
+      response.status === 409 &&
+      allowAlreadyRunning &&
+      payload.job?.running
+    ) {
+      state.wasRunning = true;
+      updateProgress(payload.job);
+      pollJob();
+      return;
+    }
+    if (!response.ok || !payload.ok) {
+      throw new Error(payload.error || "无法启动行情更新");
+    }
+    state.wasRunning = true;
+    pollJob();
+  } catch (error) {
+    elements.refreshButton.disabled = false;
+    elements.refreshButton.innerHTML =
+      '<span class="button-icon" aria-hidden="true">↻</span>更新最新行情';
+    elements.progressPanel.hidden = true;
+    showError(error.message);
+  }
+}
+
+function pollJob() {
+  clearTimeout(state.pollTimer);
+  state.pollTimer = setTimeout(async () => {
+    try {
+      const response = await fetchWithTimeout("/api/status", {
+        cache: "no-store",
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.error || "无法获取更新进度");
+      }
+      updateProgress(payload.job);
+      if (payload.job.running) {
+        pollJob();
+        return;
+      }
+
+      elements.refreshButton.disabled = false;
+      elements.refreshButton.innerHTML =
+        '<span class="button-icon" aria-hidden="true">↻</span>更新最新行情';
+      state.wasRunning = false;
+      if (payload.job.error) {
+        showError(payload.job.error);
+        return;
+      }
+      elements.progressPanel.hidden = true;
+      await reloadSnapshot();
+      await loadScreen();
+      await fetchStatus();
+    } catch (error) {
+      showError(`更新进度暂时中断，正在重试：${error.message}`);
+      pollJob();
+    }
+  }, 800);
+}
+
+function reloadSnapshot() {
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = `/snapshot-data.js?t=${Date.now()}`;
+    script.onload = () => {
+      state.dataset = normalizeSnapshot(
+        window.__SCREENER_SNAPSHOT__ ?? state.dataset,
+      );
+      script.remove();
+      resolve();
+    };
+    script.onerror = () => {
+      script.remove();
+      resolve();
+    };
+    document.head.append(script);
+  });
+}
+
+async function refreshCloudSnapshot() {
+  try {
+    const response = await fetchWithTimeout(
+      "/.netlify/functions/snapshot",
+      { cache: "no-store" },
+      30000,
+    );
+    if (!response.ok) {
+      return;
+    }
+    const dataset = await response.json();
+    if (!dataset || !Array.isArray(dataset.rows)) {
+      return;
+    }
+    state.dataset = normalizeSnapshot(dataset);
+    state.screen = buildLocalScreen(state.dataset, state.y);
+    renderScreen();
+    elements.statusDot.classList.remove("is-busy");
+    elements.statusDot.classList.add("is-ready");
+    elements.statusText.textContent = `云端行情已更新 · ${dataset.marketDate}`;
+  } catch {
+    // 首屏静态快照已经可用，云端刷新失败时保持当前结果。
+  }
+}
+
+function exportCsv() {
+  const rows = filteredRows();
+  const headers = [
+    "股票代码",
+    "股票名称",
+    "交易日",
+    "当前价x",
+    "MA30",
+    "MA60",
+    "MA250",
+    "MA30-MA60",
+    "(MA30-MA60)/x",
+    "差值占股价(%)",
+    "y",
+    "MA30斜率5日(%)",
+    "MA60斜率5日(%)",
+    "MA30斜率20日(%)",
+    "MA60斜率20日(%)",
+  ];
+  const lines = [
+    headers.map(encodeCsvCell).join(","),
+    ...rows.map((row) =>
+      [
+        row.code,
+        row.name,
+        row.marketDate,
+        row.close,
+        row.ma30,
+        row.ma60,
+        row.ma250,
+        row.gap,
+        row.gapToPrice,
+        row.gapPercent,
+        state.y,
+        row.ma30Slope5Pct,
+        row.ma60Slope5Pct,
+        row.ma30Slope20Pct,
+        row.ma60Slope20Pct,
+      ]
+        .map(encodeCsvCell)
+        .join(","),
+    ),
+  ];
+  const blob = new Blob([`\uFEFF${lines.join("\r\n")}\r\n`], {
+    type: "text/csv;charset=utf-8",
+  });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `mainboard_ma_screen_y-${formatY(
+    state.y,
+  )}_${state.screen?.marketDate ?? "latest"}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+elements.ySlider.addEventListener("input", (event) => {
+  setY(event.target.value);
+});
+
+elements.yInput.addEventListener("change", (event) => {
+  setY(event.target.value);
+});
+
+elements.yInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.currentTarget.blur();
+  }
+});
+
+elements.presets.forEach((button) => {
+  button.addEventListener("click", () => setY(button.dataset.y));
+});
+
+elements.angleToggle.addEventListener("change", renderTable);
+elements.searchInput.addEventListener("input", renderTable);
+elements.refreshButton.addEventListener("click", startRefresh);
+elements.exportButton.addEventListener("click", exportCsv);
+
+setY(0.03, { load: false });
+if (state.dataset) {
+  state.screen = buildLocalScreen(state.dataset, state.y);
+  renderScreen();
+  elements.statusDot.classList.add("is-ready");
+  elements.statusText.textContent = isStaticDeployment
+    ? `行情快照已加载 · ${state.screen.marketDate}`
+    : `本地行情已加载 · ${state.screen.marketDate}`;
+}
+if (isStaticDeployment) {
+  elements.refreshButton.hidden = true;
+  elements.updateNote.textContent = "每个交易日由云端自动更新";
+  refreshCloudSnapshot();
+  state.statusTimer = setInterval(refreshCloudSnapshot, 10 * 60_000);
+} else {
+  fetchStatus().then((status) => {
+    if (status?.dataset && !state.screen) {
+      loadScreen();
+    }
+  });
+  state.statusTimer = setInterval(fetchStatus, 20_000);
+}

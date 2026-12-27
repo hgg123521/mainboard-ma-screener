@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>A 股主板均线筛选</title>
+    <link rel="stylesheet" href="./app.css?v=3">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/" aria-label="返回筛选首页">
+          <span class="brand-mark">MA</span>
+          <span>
+            <strong>主板均线筛选</strong>
+            <small>每日行情 · 变量 y</small>
+          </span>
+        </a>
+        <div class="market-status">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">正在连接行情数据</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-shell">
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow">A-SHARE MAIN BOARD SCREENER</span>
+          <h1>用最新收盘价，筛出均线紧密向上的主板股票</h1>
+          <p>
+            固定判断 <strong>x 与 MA30、MA60、MA250</strong> 的位置，
+            并通过变量 <strong>y</strong> 调整
+            <strong>MA30 − MA60 &lt; yx</strong> 的严格程度。
+          </p>
+        </div>
+        <div class="formula-card" aria-label="固定筛选条件">
+          <span class="formula-title">固定条件</span>
+          <div class="formula-grid">
+            <code>x &gt; MA30</code>
+            <code>x &gt; MA60</code>
+            <code>x &gt; MA250</code>
+            <code>MA30 &gt; MA60</code>
+          </div>
+          <div class="formula-y">
+            <span>可调边界</span>
+            <strong>MA30 − MA60 &lt; <i>y</i>x</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="control-card" aria-labelledby="controlTitle">
+        <div class="control-heading">
+          <div>
+            <span class="section-kicker">筛选参数</span>
+            <h2 id="controlTitle">调整 y 值</h2>
+          </div>
+          <div class="y-display" aria-live="polite">
+            <span>当前 y =</span>
+            <strong id="currentY">0.030</strong>
+          </div>
+        </div>
+
+        <div class="y-control">
+          <input
+            id="ySlider"
+            class="y-slider"
+            type="range"
+            min="0.010"
+            max="0.050"
+            step="0.001"
+            value="0.030"
+            aria-label="y 值滑块"
+          >
+          <div class="y-scale" aria-hidden="true">
+            <span>0.010</span>
+            <span>0.020</span>
+            <span>0.030</span>
+            <span>0.040</span>
+            <span>0.050</span>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <div class="y-entry">
+            <label for="yInput">精确输入</label>
+            <div class="y-input-wrap">
+              <span>y =</span>
+              <input
+                id="yInput"
+                type="number"
+                min="0.010"
+                max="0.050"
+                step="0.001"
+                value="0.030"
+                inputmode="decimal"
+                aria-describedby="yHint"
+              >
+            </div>
+            <small id="yHint">常用范围 0.010～0.050，固定三位小数</small>
+          </div>
+
+          <div class="preset-group" aria-label="常用 y 值">
+            <span>快捷值</span>
+            <button type="button" class="preset" data-y="0.010">0.010</button>
+            <button type="button" class="preset" data-y="0.020">0.020</button>
+            <button type="button" class="preset is-active" data-y="0.030">0.030</button>
+            <button type="button" class="preset" data-y="0.040">0.040</button>
+            <button type="button" class="preset" data-y="0.050">0.050</button>
+          </div>
+
+          <label class="angle-toggle">
+            <input id="angleToggle" type="checkbox">
+            <span class="toggle-track" aria-hidden="true"></span>
+            <span>
+              <strong>附加均线方向</strong>
+              <small>MA30、MA60 的 5 日及 20 日斜率均向上</small>
+            </span>
+          </label>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="button primary" id="refreshButton">
+            <span class="button-icon" aria-hidden="true">↻</span>
+            更新最新行情
+          </button>
+          <button type="button" class="button secondary" id="exportButton">
+            导出当前结果 CSV
+          </button>
+          <span class="update-note" id="updateNote">
+            页面显示数据来自最近一次完整收盘行情
+          </span>
+        </div>
+
+        <div class="progress-panel" id="progressPanel" hidden>
+          <div class="progress-copy">
+            <strong id="progressTitle">正在更新最新行情</strong>
+            <span id="progressDetail">准备扫描沪深主板股票…</span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <span id="progressBar"></span>
+          </div>
+        </div>
+
+        <div class="error-banner" id="errorBanner" role="alert" hidden></div>
+      </section>
+
+      <section class="stats-grid" aria-label="筛选统计">
+        <article class="stat-card">
+          <span>最新完整交易日</span>
+          <strong id="marketDate">--</strong>
+          <small id="marketDateNote">等待数据</small>
+        </article>
+        <article class="stat-card accent">
+          <span>当前命中</span>
+          <strong id="matchedCount">--</strong>
+          <small id="matchedNote">满足全部条件</small>
+        </article>
+        <article class="stat-card">
+          <span>当前 y 值</span>
+          <strong id="statY">0.030</strong>
+          <small>MA30 − MA60 &lt; yx</small>
+        </article>
+        <article class="stat-card">
+          <span>主板样本</span>
+          <strong id="universeCount">--</strong>
+          <small id="universeNote">已排除 ST 与停牌</small>
+        </article>
+      </section>
+
+      <section class="results-card" aria-labelledby="resultsTitle">
+        <div class="results-heading">
+          <div>
+            <span class="section-kicker">筛选结果</span>
+            <h2 id="resultsTitle">符合条件的主板股票</h2>
+          </div>
+          <div class="table-tools">
+            <label class="search-box">
+              <span aria-hidden="true">⌕</span>
+              <input
+                id="searchInput"
+                type="search"
+                placeholder="搜索代码或名称"
+                autocomplete="off"
+              >
+            </label>
+            <span class="result-count" id="resultCount">等待筛选</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">股票</th>
+                <th scope="col">当前价 x</th>
+                <th scope="col">MA30</th>
+                <th scope="col">MA60</th>
+                <th scope="col">MA250</th>
+                <th scope="col">(MA30−MA60)/x</th>
+                <th scope="col">MA30 20日斜率</th>
+                <th scope="col">MA60 20日斜率</th>
+              </tr>
+            </thead>
+            <tbody id="resultsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="empty-state" id="emptyState" hidden>
+          <span class="empty-mark">∅</span>
+          <strong id="emptyTitle">没有符合条件的股票</strong>
+          <p id="emptyText">可以尝试调大 y，或等待最新交易日行情更新。</p>
+        </div>
+
+        <div class="table-footnote">
+          <span>差值越小的股票排在前面</span>
+          <span id="lastUpdated">数据更新时间：--</span>
+        </div>
+      </section>
+
+      <section class="notes-card">
+        <div>
+          <span class="section-kicker">筛选口径</span>
+          <h2>固定规则与每日更新</h2>
+        </div>
+        <div class="notes-grid">
+          <p>
+            仅筛选沪深主板，排除名称含 ST、最新交易日停牌或有效交易日不足 250 天的股票。
+          </p>
+          <p>
+            价格均采用前复权日线；所有比较均为严格大于，差值条件为严格小于。
+          </p>
+          <p>
+            工作日 16:15 后，只要本网页服务正在运行，会自动获取最新完整交易日行情；
+            也可随时点击“更新最新行情”。
+          </p>
+          <p>
+            RSI、MACD、波动率和 MA20 不参与固定筛选。附加均线方向默认关闭。
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>本工具只执行条件筛选，不构成投资建议。行情接口临时波动时可重新更新。</p>
+    </footer>
+
+    <script src="./snapshot-data.js?v=3"></script>
+    <script type="module" src="./app.js?v=3"></script>
+  </body>
+</html>
