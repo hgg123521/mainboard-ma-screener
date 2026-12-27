@@ -5,6 +5,7 @@ import {
   listIntradayDates,
   normalizeIntradayBars,
   selectIntradayDate,
+  selectPreviousIntradayClose,
 } from "./intraday_data.mjs";
 
 const rows = [
@@ -45,4 +46,10 @@ test("selectIntradayDate 和 listIntradayDates 拒绝异常日期", () => {
     "2026-12-24",
     "2026-12-25",
   ]);
+});
+
+test("selectPreviousIntradayClose 返回指定日期之前的最后收盘价", () => {
+  assert.equal(selectPreviousIntradayClose(rows, "2026-12-25"), 6.57);
+  assert.equal(selectPreviousIntradayClose(rows, "2026-12-24"), null);
+  assert.equal(selectPreviousIntradayClose(rows, "20261225"), null);
 });

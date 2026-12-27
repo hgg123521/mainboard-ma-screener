@@ -1390,6 +1390,28 @@ tbody tr:hover {
   width: min(1680px, calc(100vw - 20px));
 }
 
+.intraday-dialog .kline-modal-heading {
+  padding: 14px 22px 12px;
+}
+
+.intraday-dialog .kline-modal-heading h2 {
+  font-size: 20px;
+}
+
+.intraday-dialog .kline-summary {
+  padding: 9px 22px;
+  gap: 7px;
+}
+
+.intraday-dialog .kline-summary-item {
+  padding: 7px 10px;
+}
+
+.intraday-dialog .kline-summary-item strong {
+  margin-top: 2px;
+  font-size: 14px;
+}
+
 .intraday-heading {
   background:
     radial-gradient(circle at 90% 10%, rgba(125, 201, 180, 0.24), transparent 15rem),
@@ -1401,8 +1423,8 @@ tbody tr:hover {
 }
 
 .intraday-toolbar {
-  min-height: 42px;
-  padding: 8px 28px;
+  min-height: 34px;
+  padding: 6px 22px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1429,8 +1451,68 @@ tbody tr:hover {
 }
 
 .intraday-chart-shell {
-  flex-basis: 445px;
-  min-height: 445px;
+  flex: 1 1 440px;
+  min-height: 440px;
+  padding: 6px 8px 4px;
+}
+
+.intraday-panel-bg {
+  fill: #fff;
+  stroke: #dfe8e4;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.intraday-panel-bg.is-index {
+  fill: #f8fbfa;
+}
+
+.intraday-panel-bg.is-volume {
+  fill: #fcfdfc;
+}
+
+.kline-grid line.intraday-grid-line {
+  stroke: #e4ece8;
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.kline-grid line.intraday-grid-line.is-vertical {
+  stroke-dasharray: none;
+  opacity: 0.72;
+}
+
+.kline-grid line.intraday-grid-line.is-major {
+  stroke: #cbd9d3;
+  opacity: 1;
+}
+
+.kline-grid .intraday-panel-title {
+  fill: #6b7c74;
+  font-size: 9px;
+  font-weight: 800;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.kline-grid .intraday-index-label {
+  fill: #52768d;
+  font-weight: 700;
+}
+
+.kline-grid .intraday-panel-empty {
+  fill: #8b9892;
+  font-size: 10px;
+}
+
+.intraday-last-label-text {
+  fill: #fff;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .intraday-prev-line {
@@ -1456,6 +1538,21 @@ tbody tr:hover {
 
 .intraday-average-line {
   opacity: 0.95;
+}
+
+.intraday-benchmark-line {
+  filter: drop-shadow(0 1px 1px rgba(47, 121, 190, 0.08));
+}
+
+.intraday-dialog .kline-readout {
+  min-height: 38px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.intraday-dialog .kline-footnote {
+  padding-top: 8px;
+  padding-bottom: 10px;
 }
 
 .kline-footnote {
@@ -1706,8 +1803,8 @@ tbody tr:hover {
   }
 
   .intraday-chart-shell {
-    flex-basis: 350px;
-    min-height: 350px;
+    flex-basis: 390px;
+    min-height: 390px;
   }
 
   .kline-footnote {

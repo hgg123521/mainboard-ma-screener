@@ -79,3 +79,17 @@ export function listIntradayDates(rows) {
     ...new Set(normalizeIntradayBars(rows).map((bar) => bar.date)),
   ].sort();
 }
+
+export function selectPreviousIntradayClose(rows, date) {
+  const normalizedDate = String(date ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalizedDate)) {
+    return null;
+  }
+  const bars = normalizeIntradayBars(rows);
+  for (let index = bars.length - 1; index >= 0; index -= 1) {
+    if (bars[index].date < normalizedDate) {
+      return bars[index].close;
+    }
+  }
+  return null;
+}

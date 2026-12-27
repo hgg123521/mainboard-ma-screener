@@ -1,7 +1,7 @@
 import {
   closeIntraday,
   openIntraday,
-} from "./intraday.js?v=3";
+} from "./intraday.js?v=5";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const RANGE_OPTIONS = new Set([60, 120, 250]);
@@ -44,6 +44,7 @@ const state = {
   resizeObserver: null,
   viewEndIndex: null,
   drag: null,
+  lastClick: null,
 };
 
 function formatPrice(value, digits = 2) {
@@ -81,6 +82,17 @@ function svgElement(tag, attributes = {}) {
     }
   }
   return element;
+}
+
+function clientToChartPoint(chart, clientX, clientY) {
+  const matrix = chart.getScreenCTM?.();
+  if (!matrix) {
+    return null;
+  }
+  const point = chart.createSVGPoint();
+  point.x = clientX;
+  point.y = clientY;
+  return point.matrixTransform(matrix.inverse());
 }
 
 function apiPath(code) {
@@ -243,7 +255,7 @@ function rangeIndices(count, wantedCount) {
 function updateReadout(bar) {
   if (!bar) {
     elements.readout.textContent =
-      "移动查看单日数据 · 按住左右拖动 · 点击单日打开连续分时";
+      "移动查看单日数据 · 按住左右拖动 · 双击单日打开连续分时";
     return;
   }
   const change =
@@ -259,7 +271,7 @@ function updateReadout(bar) {
       2,
     )}</span>
     <span>成交量 <b>${formatVolume(bar.volume)}</b></span>
-    <span class="kline-readout-action">点击打开日内分时</span>
+    <span class="kline-readout-action">双击打开日内分时</span>
   `;
 }
 
@@ -552,7 +564,9 @@ function renderChart() {
     if (bounds.width <= 0) {
       return null;
     }
-    const chartX = ((event.clientX - bounds.left) / bounds.width) * width;
+    const point = clientToChartPoint(chart, event.clientX, event.clientY);
+    const chartX =
+      point?.x ?? ((event.clientX - bounds.left) / bounds.width) * width;
     return Math.max(
       0,
       Math.min(
@@ -636,6 +650,7 @@ function handlePanMove(event) {
   const deltaX = event.clientX - drag.startX;
   if (Math.abs(deltaX) >= 4) {
     drag.moved = true;
+    state.lastClick = null;
   }
   if (!drag.moved) {
     return;
@@ -682,13 +697,27 @@ function handlePanEnd(event, { cancelled = false } = {}) {
   if (!selectedBar) {
     return;
   }
-  openIntraday({
-    code: state.code,
-    name: state.name,
+  const clickedAt = performance.now();
+  const previousClick = state.lastClick;
+  if (
+    previousClick &&
+    previousClick.date === selectedBar.date &&
+    clickedAt - previousClick.at <= 450
+  ) {
+    state.lastClick = null;
+    openIntraday({
+      code: state.code,
+      name: state.name,
+      date: selectedBar.date,
+      bar: selectedBar,
+      previousClose: allBars[globalIndex - 1]?.close ?? null,
+    });
+    return;
+  }
+  state.lastClick = {
+    at: clickedAt,
     date: selectedBar.date,
-    bar: selectedBar,
-    previousClose: allBars[globalIndex - 1]?.close ?? null,
-  });
+  };
 }
 
 function setRange(range) {
@@ -738,7 +767,11 @@ async function loadKline({ force = false } = {}) {
   state.controller?.abort();
   const controller = new AbortController();
   state.controller = controller;
-  const timeout = setTimeout(() => controller.abort(), 18_000);
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 30_000);
   setLoadingState();
 
   try {
@@ -762,16 +795,28 @@ async function loadKline({ force = false } = {}) {
     elements.subtitle.textContent = `日K · 前复权 · 数据截至 ${payload.marketDate}`;
     scheduleRender();
   } catch (error) {
-    if (error.name === "AbortError" || requestId !== state.requestId) {
+    if (requestId !== state.requestId || code !== state.code) {
+      return;
+    }
+    if (error.name === "AbortError" && !timedOut) {
       return;
     }
     setReadyControls();
-    showChartMessage({
-      title: "K 线暂时无法加载",
-      detail: `${error.message || "行情接口暂时不可用"}，可以稍后重试。`,
-      error: true,
-    });
-    elements.readout.textContent = "未获取到可展示的日线数据";
+    if (timedOut) {
+      showChartMessage({
+        title: "日 K 线加载超时",
+        detail: "行情接口响应较慢，请点击“刷新 K 线”重试。",
+        error: true,
+      });
+      elements.readout.textContent = "日 K 线加载超时，请稍后重试";
+    } else {
+      showChartMessage({
+        title: "K 线暂时无法加载",
+        detail: `${error.message || "行情接口暂时不可用"}，可以稍后重试。`,
+        error: true,
+      });
+      elements.readout.textContent = "未获取到可展示的日线数据";
+    }
   } finally {
     clearTimeout(timeout);
   }
@@ -788,6 +833,7 @@ export function openKline({ code, name, row }) {
   state.geometry = null;
   state.viewEndIndex = null;
   state.drag = null;
+  state.lastClick = null;
   state.requestId += 1;
   elements.title.textContent = `${state.name} ${state.code}`;
   elements.subtitle.textContent = "日K · 前复权 · 正在读取行情";
@@ -838,6 +884,7 @@ if (elements.dialog) {
   elements.dialog.addEventListener("close", () => {
     state.requestId += 1;
     state.drag = null;
+    state.lastClick = null;
     elements.chart.classList.remove("is-dragging");
     state.controller?.abort();
     closeIntraday();

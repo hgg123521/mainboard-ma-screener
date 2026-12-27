@@ -1,6 +1,7 @@
 import {
   listIntradayDates,
   selectIntradayDate,
+  selectPreviousIntradayClose,
 } from "./intraday_data.mjs";
 import { isMainBoardCode } from "./stock_screener.mjs";
 
@@ -29,6 +30,11 @@ const REQUEST_HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
 };
+const BENCHMARK_SYMBOL = "sh000001";
+const BENCHMARK_META = Object.freeze({
+  code: "000001",
+  name: "上证指数",
+});
 
 function normalizeCode(code) {
   return String(code ?? "").trim().padStart(6, "0");
@@ -105,6 +111,26 @@ async function fetchMinuteRows(symbol, interval) {
   throw lastError;
 }
 
+async function fetchBenchmark(interval, date) {
+  try {
+    const rows = await fetchMinuteRows(BENCHMARK_SYMBOL, interval);
+    const bars = selectIntradayDate(rows, date);
+    if (!bars.length) {
+      return null;
+    }
+    return {
+      ...BENCHMARK_META,
+      period: PERIOD_LABELS[interval],
+      interval,
+      previousClose: selectPreviousIntradayClose(rows, date),
+      bars,
+    };
+  } catch {
+    // 指数对比是附加信息，失败时不阻断个股分时行情。
+    return null;
+  }
+}
+
 export async function fetchIntradayChart(code, { date } = {}) {
   const normalizedCode = normalizeCode(code);
   if (!isMainBoardCode(normalizedCode)) {
@@ -126,6 +152,7 @@ export async function fetchIntradayChart(code, { date } = {}) {
       if (!isLatestDate && !looksComplete) {
         continue;
       }
+      const benchmark = await fetchBenchmark(interval, requestedDate);
       return {
         ok: true,
         code: normalizedCode,
@@ -137,6 +164,7 @@ export async function fetchIntradayChart(code, { date } = {}) {
         availableTo: availableDates.at(-1),
         generatedAt: new Date().toISOString(),
         bars,
+        benchmark,
       };
     }
   }

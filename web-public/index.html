@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <title>A 股主板均线筛选</title>
-    <link rel="stylesheet" href="./app.css?v=9">
+    <link rel="stylesheet" href="./app.css?v=10">
   </head>
   <body>
     <header class="topbar">
@@ -336,7 +336,7 @@
 
         <footer class="kline-footnote">
           <span>红色上涨 · 绿色下跌 · 下方柱状图为成交量（手）</span>
-          <span>按住图表左右拖动回看 · 单击任意日 K 打开连续分时行情</span>
+          <span>按住图表左右拖动回看 · 双击任意日 K 打开连续分时行情</span>
         </footer>
       </div>
     </dialog>
@@ -374,7 +374,7 @@
           <span>图表周期</span>
           <strong id="intradayPeriod">读取中</strong>
           <i></i>
-          <span>连续价格线 · 橙色为均价 · 下方为成交量（手） · 十字光标查看明细</span>
+          <span>分时价格 · 均价线 · 上证指数对比 · 成交量（手） · 十字光标查看明细</span>
         </div>
 
         <div class="kline-chart-shell intraday-chart-shell">
@@ -393,7 +393,7 @@
         </div>
 
         <footer class="kline-footnote">
-          <span>按 09:30–11:30、13:00–15:00 固定交易时段连续绘制</span>
+          <span>按 09:30–11:30、13:00–15:00 固定交易时段分区绘制</span>
           <span>日内行情仅供观察，不构成投资建议</span>
         </footer>
       </div>
@@ -404,6 +404,6 @@
     </footer>
 
     <script src="./snapshot-data.js?v=8"></script>
-    <script type="module" src="./app.js?v=9"></script>
+    <script type="module" src="./app.js?v=11"></script>
   </body>
 </html>

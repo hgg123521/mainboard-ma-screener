@@ -91,6 +91,17 @@ function svgElement(tag, attributes = {}) {
   return element;
 }
 
+function clientToChartPoint(chart, clientX, clientY) {
+  const matrix = chart.getScreenCTM?.();
+  if (!matrix) {
+    return null;
+  }
+  const point = chart.createSVGPoint();
+  point.x = clientX;
+  point.y = clientY;
+  return point.matrixTransform(matrix.inverse());
+}
+
 function apiPath(code, date) {
   const path =
     window.__SCREENER_STATIC_DEPLOYMENT__ === true
@@ -216,7 +227,7 @@ function changePercent(price) {
     : null;
 }
 
-function updateReadout(item) {
+function updateReadout(item, benchmarkItem = null) {
   if (!item) {
     elements.readout.textContent = "移动鼠标或轻触图表查看连续分时数据";
     return;
@@ -225,11 +236,35 @@ function updateReadout(item) {
   const pct = changePercent(bar.close);
   const colorClass =
     pct > 0 ? "is-up" : pct < 0 ? "is-down" : "";
+  const benchmarkPreviousClose = Number(
+    state.payload?.benchmark?.previousClose,
+  );
+  const benchmarkClose = Number(benchmarkItem?.bar?.close);
+  const benchmarkPct =
+    Number.isFinite(benchmarkPreviousClose) &&
+    benchmarkPreviousClose > 0 &&
+    Number.isFinite(benchmarkClose)
+      ? ((benchmarkClose - benchmarkPreviousClose) /
+          benchmarkPreviousClose) *
+        100
+      : null;
+  const benchmarkClass =
+    benchmarkPct > 0 ? "is-up" : benchmarkPct < 0 ? "is-down" : "";
+  const benchmarkReadout = benchmarkItem
+    ? `<span>上证 <b>${formatPrice(benchmarkClose)}</b></span>${
+        benchmarkPct === null
+          ? ""
+          : `<span class="${benchmarkClass}">${formatSigned(
+              benchmarkPct,
+            )}</span>`
+      }`
+    : "";
   elements.readout.innerHTML = `
     <span class="kline-readout-date">${state.date} ${bar.time}</span>
     <span>价 <b>${formatPrice(bar.close)}</b></span>
     <span class="${colorClass}">${formatSigned(pct)}</span>
     <span>均价 <b>${formatPrice(average)}</b></span>
+    ${benchmarkReadout}
     <span>高 <b>${formatPrice(bar.high)}</b></span>
     <span>低 <b>${formatPrice(bar.low)}</b></span>
     <span>量 <b>${formatVolume(bar.volume)}</b></span>
@@ -309,6 +344,54 @@ function buildChartItems(bars) {
     .filter(Boolean);
 }
 
+function buildBenchmarkItems(bars) {
+  if (!Array.isArray(bars)) {
+    return [];
+  }
+  return bars
+    .map((bar) => {
+      const slot = slotIndex(bar.time);
+      const close = Number(bar.close);
+      if (slot === null || !Number.isFinite(close)) {
+        return null;
+      }
+      return { bar, slot, close };
+    })
+    .filter(Boolean);
+}
+
+function buildValueScale(values, reference = null, fallbackRatio = 0.01) {
+  const finiteValues = values
+    .map(Number)
+    .filter((value) => Number.isFinite(value));
+  const center = Number(reference);
+  if (Number.isFinite(center) && center > 0) {
+    const maxDeviation = finiteValues.reduce(
+      (largest, value) => Math.max(largest, Math.abs(value - center)),
+      0,
+    );
+    const fallback = Math.max(Math.abs(center) * fallbackRatio, 0.01);
+    const halfSpan = Math.max(maxDeviation, fallback) * 1.08;
+    const max = center + halfSpan;
+    const min = Math.max(0, center - halfSpan);
+    return { min, max, span: max - min || 1 };
+  }
+  if (!finiteValues.length) {
+    return { min: 0, max: 1, span: 1 };
+  }
+  let min = Math.min(...finiteValues);
+  let max = Math.max(...finiteValues);
+  if (max === min) {
+    const padding = Math.max(0.02, Math.abs(max) * 0.01);
+    max += padding;
+    min = Math.max(0, min - padding);
+  }
+  const padding = (max - min) * 0.08;
+  max += padding;
+  min = Math.max(0, min - padding);
+  return { min, max, span: max - min || 1 };
+}
+
 function renderChart() {
   const bars = state.payload?.bars ?? [];
   const items = buildChartItems(bars);
@@ -323,23 +406,42 @@ function renderChart() {
   showChart();
 
   const chart = elements.chart;
+  const chartBounds = chart.getBoundingClientRect();
+  const shell = chart.parentElement;
   const width = Math.max(
-    300,
-    Math.round(elements.chart.parentElement?.clientWidth || 880),
+    320,
+    Math.round(chartBounds.width || shell?.clientWidth || 900),
   );
-  const compact = width < 560;
-  const height = compact ? 390 : 455;
-  const left = compact ? 7 : 12;
-  const right = compact ? 78 : 88;
-  const top = 16;
-  const bottom = 27;
-  const volumeHeight = compact ? 58 : 74;
-  const gap = 15;
+  const compact = width < 620;
+  const measuredHeight = Math.round(
+    chartBounds.height || shell?.clientHeight || 0,
+  );
+  const height = Math.max(
+    compact ? 380 : 500,
+    measuredHeight || (compact ? 440 : 620),
+  );
+  const left = compact ? 8 : 14;
+  const right = compact ? 74 : 90;
+  const top = compact ? 24 : 28;
+  const bottom = compact ? 24 : 26;
+  const usableHeight = Math.max(240, height - top - bottom);
+  const volumeHeight = Math.max(
+    compact ? 68 : 88,
+    Math.min(compact ? 110 : 156, usableHeight * 0.24),
+  );
+  const indexHeight = Math.max(
+    compact ? 78 : 96,
+    Math.min(compact ? 135 : 190, usableHeight * 0.27),
+  );
+  const gap = compact ? 8 : 10;
   const plotRight = width - right;
   const plotWidth = Math.max(1, plotRight - left);
   const volumeBottom = height - bottom;
   const volumeTop = volumeBottom - volumeHeight;
-  const priceBottom = volumeTop - gap;
+  const indexBottom = volumeTop - gap;
+  const indexTop = indexBottom - indexHeight;
+  const priceTop = top;
+  const priceBottom = indexTop - gap;
 
   const previousClose = Number(state.previousClose);
   const hasPreviousClose =
@@ -352,33 +454,27 @@ function renderChart() {
       item.average,
     ])
     .filter(Number.isFinite);
+  const priceScale = buildValueScale(
+    priceValues,
+    hasPreviousClose ? previousClose : null,
+    0.01,
+  );
 
-  let priceMin;
-  let priceMax;
-  if (hasPreviousClose) {
-    let maxDeviation = 0;
-    for (const value of priceValues) {
-      maxDeviation = Math.max(
-        maxDeviation,
-        Math.abs(value - previousClose),
-      );
-    }
-    const fallback = Math.max(0.02, previousClose * 0.01);
-    const halfSpan = Math.max(maxDeviation, fallback) * 1.08;
-    priceMax = previousClose + halfSpan;
-    priceMin = Math.max(0, previousClose - halfSpan);
-  } else {
-    priceMin = Math.min(...priceValues);
-    priceMax = Math.max(...priceValues);
-    if (priceMax === priceMin) {
-      priceMax += Math.max(0.02, priceMax * 0.01);
-      priceMin -= Math.max(0.02, priceMin * 0.01);
-    }
-    const padding = (priceMax - priceMin) * 0.08;
-    priceMax += padding;
-    priceMin = Math.max(0, priceMin - padding);
-  }
-  const priceSpan = priceMax - priceMin || 1;
+  const benchmark = state.payload?.benchmark ?? null;
+  const benchmarkItems = buildBenchmarkItems(benchmark?.bars);
+  const benchmarkByTime = new Map(
+    benchmarkItems.map((item) => [item.bar.time, item]),
+  );
+  const benchmarkPreviousClose = Number(benchmark?.previousClose);
+  const hasBenchmarkPreviousClose =
+    Number.isFinite(benchmarkPreviousClose) &&
+    benchmarkPreviousClose > 0;
+  const benchmarkScale = buildValueScale(
+    benchmarkItems.map((item) => item.close),
+    hasBenchmarkPreviousClose ? benchmarkPreviousClose : null,
+    0.004,
+  );
+
   const maxVolume = Math.max(
     ...items.map((item) => Number(item.bar.volume) || 0),
     1,
@@ -386,7 +482,13 @@ function renderChart() {
   const xAtSlot = (slot) =>
     left + (slot / LAST_SESSION_SLOT) * plotWidth;
   const priceY = (price) =>
-    top + ((priceMax - price) / priceSpan) * (priceBottom - top);
+    priceTop +
+    ((priceScale.max - price) / priceScale.span) *
+      (priceBottom - priceTop);
+  const indexY = (price) =>
+    indexTop +
+    ((benchmarkScale.max - price) / benchmarkScale.span) *
+      (indexBottom - indexTop);
   const volumeY = (volume) =>
     volumeBottom - (volume / maxVolume) * volumeHeight;
   const finalChange = hasPreviousClose
@@ -397,50 +499,66 @@ function renderChart() {
   chart.setAttribute("viewBox", `0 0 ${width} ${height}`);
   chart.setAttribute(
     "aria-label",
-    `${state.name} ${state.code} ${state.date} 连续分时行情`,
+    `${state.name} ${state.code} ${state.date} 连续分时、上证指数对比与成交量`,
   );
   chart.replaceChildren();
 
   const defs = svgElement("defs");
-  const clipPath = svgElement("clipPath", {
-    id: "intradayPlotClip",
+  const priceClip = svgElement("clipPath", {
+    id: "intradayPriceClip",
   });
-  clipPath.append(
+  priceClip.append(
     svgElement("rect", {
       x: left,
-      y: top,
+      y: priceTop,
       width: plotWidth,
-      height: priceBottom - top,
+      height: priceBottom - priceTop,
     }),
   );
-  const areaGradient = svgElement("linearGradient", {
-    id: "intradayAreaGradient",
-    x1: "0",
-    y1: "0",
-    x2: "0",
-    y2: "1",
+  const indexClip = svgElement("clipPath", {
+    id: "intradayIndexClip",
   });
-  areaGradient.append(
-    svgElement("stop", {
-      offset: "0%",
-      "stop-color": priceColor,
-      "stop-opacity": "0.16",
-    }),
-    svgElement("stop", {
-      offset: "100%",
-      "stop-color": priceColor,
-      "stop-opacity": "0.01",
+  indexClip.append(
+    svgElement("rect", {
+      x: left,
+      y: indexTop,
+      width: plotWidth,
+      height: indexBottom - indexTop,
     }),
   );
-  defs.append(clipPath, areaGradient);
+  defs.append(priceClip, indexClip);
   chart.append(defs);
 
+  chart.append(
+    svgElement("rect", {
+      x: left,
+      y: priceTop,
+      width: plotWidth,
+      height: priceBottom - priceTop,
+      class: "intraday-panel-bg is-price",
+    }),
+    svgElement("rect", {
+      x: left,
+      y: indexTop,
+      width: plotWidth,
+      height: indexBottom - indexTop,
+      class: "intraday-panel-bg is-index",
+    }),
+    svgElement("rect", {
+      x: left,
+      y: volumeTop,
+      width: plotWidth,
+      height: volumeHeight,
+      class: "intraday-panel-bg is-volume",
+    }),
+  );
+
   const grid = svgElement("g", { class: "kline-grid" });
-  const tickCount = compact ? 4 : 4;
+  const tickCount = compact ? 4 : 5;
   for (let index = 0; index <= tickCount; index += 1) {
     const ratio = index / tickCount;
-    const price = priceMax - ratio * priceSpan;
-    const y = top + ratio * (priceBottom - top);
+    const price = priceScale.max - ratio * priceScale.span;
+    const y = priceTop + ratio * (priceBottom - priceTop);
     grid.append(
       svgElement("line", {
         x1: left,
@@ -468,27 +586,89 @@ function renderChart() {
     }
     grid.append(label);
   }
-  for (const slot of [60, 120, 180]) {
-    const x = xAtSlot(slot);
+
+  for (let index = 0; index <= 2; index += 1) {
+    const ratio = index / 2;
+    const value =
+      benchmarkScale.max - ratio * benchmarkScale.span;
+    const y = indexTop + ratio * (indexBottom - indexTop);
     grid.append(
       svgElement("line", {
-        x1: x,
-        x2: x,
-        y1: top,
-        y2: priceBottom,
-        class: slot === 120 ? "kline-separator" : "",
+        x1: left,
+        x2: plotRight,
+        y1: y,
+        y2: y,
+        class: "intraday-grid-line",
+      }),
+    );
+    const label = svgElement("text", {
+      x: plotRight + 6,
+      y: y + 3.5,
+      class: "intraday-index-label",
+    });
+    label.textContent = value.toFixed(2);
+    grid.append(label);
+  }
+
+  for (let index = 0; index <= 2; index += 1) {
+    const ratio = index / 2;
+    const y = volumeTop + ratio * volumeHeight;
+    grid.append(
+      svgElement("line", {
+        x1: left,
+        x2: plotRight,
+        y1: y,
+        y2: y,
+        class:
+          index === 0
+            ? "intraday-grid-line is-major"
+            : "intraday-grid-line",
       }),
     );
   }
-  grid.append(
-    svgElement("line", {
-      x1: left,
-      x2: plotRight,
-      y1: priceBottom + gap / 2,
-      y2: priceBottom + gap / 2,
-      class: "kline-separator",
-    }),
-  );
+
+  for (const slot of [30, 60, 90, 120, 150, 180, 210]) {
+    const x = xAtSlot(slot);
+    const className = slot === 120 ? "is-major" : "";
+    for (const [y1, y2] of [
+      [priceTop, priceBottom],
+      [indexTop, indexBottom],
+      [volumeTop, volumeBottom],
+    ]) {
+      grid.append(
+        svgElement("line", {
+          x1: x,
+          x2: x,
+          y1,
+          y2,
+          class: `intraday-grid-line is-vertical ${className}`.trim(),
+        }),
+      );
+    }
+  }
+
+  const panelTitles = [
+    [priceTop + 13, "分时价格"],
+    [indexTop + 13, benchmark?.name ?? "上证指数"],
+    [volumeTop + 13, "成交量（手）"],
+  ];
+  for (const [y, text] of panelTitles) {
+    const label = svgElement("text", {
+      x: left + 5,
+      y,
+      class: "intraday-panel-title",
+    });
+    label.textContent = text;
+    grid.append(label);
+  }
+  const volumeMaximum = svgElement("text", {
+    x: plotRight - 4,
+    y: volumeTop + 13,
+    "text-anchor": "end",
+    class: "intraday-volume-label",
+  });
+  volumeMaximum.textContent = `最大 ${formatVolume(maxVolume)}`;
+  grid.append(volumeMaximum);
   chart.append(grid);
 
   if (hasPreviousClose) {
@@ -504,20 +684,15 @@ function renderChart() {
     );
   }
 
-  const volumeLabel = svgElement("text", {
-    x: left + 2,
-    y: volumeTop + 9,
-    class: "intraday-volume-label",
-  });
-  volumeLabel.textContent = `成交量 ${formatVolume(maxVolume)} / 柱`;
-  chart.append(volumeLabel);
-
   const volumeGroup = svgElement("g", { class: "kline-volume" });
   const priceGroup = svgElement("g", {
-    "clip-path": "url(#intradayPlotClip)",
+    "clip-path": "url(#intradayPriceClip)",
   });
   const averageGroup = svgElement("g", {
-    "clip-path": "url(#intradayPlotClip)",
+    "clip-path": "url(#intradayPriceClip)",
+  });
+  const benchmarkGroup = svgElement("g", {
+    "clip-path": "url(#intradayIndexClip)",
   });
 
   const pricePoints = items.map((item) => ({
@@ -528,37 +703,29 @@ function renderChart() {
     x: xAtSlot(item.slot),
     y: priceY(item.average),
   }));
-  if (pricePoints.length >= 2) {
-    const areaPath = `${pricePoints
-      .map(
-        (point, index) =>
-          `${index === 0 ? "M" : "L"}${point.x.toFixed(2)},${point.y.toFixed(
-            2,
-          )}`,
-      )
-      .join(" ")} L${pricePoints.at(-1).x.toFixed(
-      2,
-    )},${priceBottom} L${pricePoints[0].x.toFixed(2)},${priceBottom} Z`;
-    priceGroup.append(
-      svgElement("path", {
-        d: areaPath,
-        fill: "url(#intradayAreaGradient)",
-        stroke: "none",
-      }),
-    );
-  }
+  const benchmarkPoints = benchmarkItems.map((item) => ({
+    x: xAtSlot(item.slot),
+    y: indexY(item.close),
+  }));
   drawLine(priceGroup, pricePoints, priceColor, 1.8, "intraday-price-line");
   drawLine(
     averageGroup,
     averagePoints,
     "#df8b11",
-    1.25,
+    1.35,
     "intraday-average-line",
+  );
+  drawLine(
+    benchmarkGroup,
+    benchmarkPoints,
+    "#2f79be",
+    1.45,
+    "intraday-benchmark-line",
   );
 
   const barWidth = Math.max(
     0.7,
-    Math.min(compact ? 4 : 5.5, (plotWidth / LAST_SESSION_SLOT) * 0.68),
+    Math.min(compact ? 3.8 : 5, (plotWidth / LAST_SESSION_SLOT) * 0.7),
   );
   let previousPrice = hasPreviousClose
     ? previousClose
@@ -568,20 +735,29 @@ function renderChart() {
     const color = close >= previousPrice ? "#d64a43" : "#238b68";
     const x = xAtSlot(item.slot);
     const y = volumeY(Number(item.bar.volume) || 0);
+    const rectX = Math.max(
+      left,
+      Math.min(plotRight - barWidth, x - barWidth / 2),
+    );
     volumeGroup.append(
       svgElement("rect", {
-        x: x - barWidth / 2,
+        x: rectX,
         y,
         width: barWidth,
         height: Math.max(0.6, volumeBottom - y),
         fill: color,
-        opacity: "0.48",
+        opacity: "0.72",
         class: "kline-volume-bar",
       }),
     );
     previousPrice = close;
   });
-  chart.append(volumeGroup, priceGroup, averageGroup);
+  chart.append(
+    volumeGroup,
+    benchmarkGroup,
+    priceGroup,
+    averageGroup,
+  );
 
   const lastPoint = pricePoints.at(-1);
   chart.append(
@@ -595,6 +771,80 @@ function renderChart() {
       class: "intraday-last-dot",
     }),
   );
+  const lastPriceLabelY = Math.max(
+    priceTop + 10,
+    Math.min(priceBottom - 10, lastPoint.y),
+  );
+  const lastPriceLabelWidth = compact ? 44 : 52;
+  chart.append(
+    svgElement("rect", {
+      x: plotRight + 3,
+      y: lastPriceLabelY - 9,
+      width: lastPriceLabelWidth,
+      height: 18,
+      rx: 4,
+      fill: priceColor,
+      class: "intraday-last-label-bg",
+    }),
+  );
+  const lastPriceText = svgElement("text", {
+    x: plotRight + 3 + lastPriceLabelWidth / 2,
+    y: lastPriceLabelY + 3.5,
+    "text-anchor": "middle",
+    class: "intraday-last-label-text",
+  });
+  lastPriceText.textContent = formatPrice(items.at(-1).bar.close);
+  chart.append(lastPriceText);
+
+  const lastBenchmarkPoint = benchmarkPoints.at(-1);
+  if (lastBenchmarkPoint && benchmarkItems.length) {
+    chart.append(
+      svgElement("circle", {
+        cx: lastBenchmarkPoint.x,
+        cy: lastBenchmarkPoint.y,
+        r: compact ? 2.4 : 2.8,
+        fill: "#2f79be",
+        stroke: "#fff",
+        "stroke-width": "1",
+        class: "intraday-benchmark-dot",
+      }),
+    );
+    const labelY = Math.max(
+      indexTop + 10,
+      Math.min(indexBottom - 10, lastBenchmarkPoint.y),
+    );
+    const labelWidth = compact ? 53 : 64;
+    chart.append(
+      svgElement("rect", {
+        x: plotRight + 3,
+        y: labelY - 9,
+        width: labelWidth,
+        height: 18,
+        rx: 4,
+        fill: "#2f79be",
+        class: "intraday-last-label-bg",
+      }),
+    );
+    const benchmarkText = svgElement("text", {
+      x: plotRight + 3 + labelWidth / 2,
+      y: labelY + 3.5,
+      "text-anchor": "middle",
+      class: "intraday-last-label-text",
+    });
+    benchmarkText.textContent = formatPrice(
+      benchmarkItems.at(-1).close,
+    );
+    chart.append(benchmarkText);
+  } else {
+    const unavailable = svgElement("text", {
+      x: left + plotWidth / 2,
+      y: indexTop + (indexBottom - indexTop) / 2 + 4,
+      "text-anchor": "middle",
+      class: "intraday-panel-empty",
+    });
+    unavailable.textContent = "上证指数对比暂不可用";
+    chart.append(unavailable);
+  }
 
   const timeGroup = svgElement("g", { class: "kline-dates" });
   const timeTicks = [
@@ -620,7 +870,7 @@ function renderChart() {
     visibility: "hidden",
   });
   const crosshairVertical = svgElement("line", {
-    y1: top,
+    y1: priceTop,
     y2: volumeBottom,
     x1: 0,
     x2: 0,
@@ -646,9 +896,9 @@ function renderChart() {
 
   const interaction = svgElement("rect", {
     x: left,
-    y: top,
+    y: priceTop,
     width: plotWidth,
-    height: volumeBottom - top,
+    height: volumeBottom - priceTop,
     fill: "transparent",
     class: "kline-interaction is-static",
   });
@@ -674,7 +924,9 @@ function renderChart() {
     if (bounds.width <= 0) {
       return null;
     }
-    const chartX = ((event.clientX - bounds.left) / bounds.width) * width;
+    const point = clientToChartPoint(chart, event.clientX, event.clientY);
+    const chartX =
+      point?.x ?? ((event.clientX - bounds.left) / bounds.width) * width;
     let selected = null;
     let shortest = Infinity;
     for (const position of positions) {
@@ -700,7 +952,7 @@ function renderChart() {
     crosshairDot.setAttribute("cx", point.x);
     crosshairDot.setAttribute("cy", point.y);
     crosshair.setAttribute("visibility", "visible");
-    updateReadout(item);
+    updateReadout(item, benchmarkByTime.get(item.bar.time) ?? null);
   };
 
   interaction.addEventListener("pointermove", (event) => {
@@ -717,9 +969,12 @@ function renderChart() {
   });
   interaction.addEventListener("pointerleave", () => {
     crosshair.setAttribute("visibility", "hidden");
-    updateReadout(items.at(-1));
+    updateReadout(
+      items.at(-1),
+      benchmarkItems.at(-1) ?? null,
+    );
   });
-  updateReadout(items.at(-1));
+  updateReadout(items.at(-1), benchmarkItems.at(-1) ?? null);
 }
 
 function scheduleRender() {
@@ -771,7 +1026,11 @@ async function loadIntraday({ force = false, silent = false } = {}) {
   state.controller?.abort();
   const controller = new AbortController();
   state.controller = controller;
-  const timeout = setTimeout(() => controller.abort(), 18_000);
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 30_000);
   setLoadingState({ silent });
   try {
     const response = await fetch(apiPath(code, date), {
@@ -799,7 +1058,10 @@ async function loadIntraday({ force = false, silent = false } = {}) {
     scheduleRender();
     scheduleAutoRefresh();
   } catch (error) {
-    if (error.name === "AbortError" || requestId !== state.requestId) {
+    if (requestId !== state.requestId || code !== state.code) {
+      return;
+    }
+    if (error.name === "AbortError" && !timedOut) {
       return;
     }
     setReadyControls();
@@ -808,11 +1070,17 @@ async function loadIntraday({ force = false, silent = false } = {}) {
       return;
     }
     showChartMessage({
-      title: "该日期暂时没有连续分时数据",
-      detail: `${error.message || "行情源暂时不可用"}；你仍可查看日 K、成交量与均线。`,
+      title: timedOut
+        ? "连续分时加载超时"
+        : "该日期暂时没有连续分时数据",
+      detail: timedOut
+        ? "行情接口响应较慢，请点击“刷新分时”重试。"
+        : `${error.message || "行情源暂时不可用"}；你仍可查看日 K、成交量与均线。`,
       error: true,
     });
-    elements.readout.textContent = "未获取到该交易日的日内分时行情";
+    elements.readout.textContent = timedOut
+      ? "连续分时加载超时，请稍后重试"
+      : "未获取到该交易日的日内分时行情";
   } finally {
     clearTimeout(timeout);
   }
