@@ -284,7 +284,8 @@ function parseSinaKline(rows) {
       close: Number(row?.close),
       high: Number(row?.high),
       low: Number(row?.low),
-      volume: Number(row?.volume),
+      // 新浪日线成交量单位为股；系统统一用“手”保存和展示，1 手 = 100 股。
+      volume: Number(row?.volume) / 100,
     }))
     .filter(
       (bar) =>

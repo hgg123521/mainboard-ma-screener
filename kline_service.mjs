@@ -16,6 +16,7 @@ function toTencentSymbol(code) {
 
 /**
  * 获取单只主板股票的前复权日 K。
+ * 默认保留约两年的 520 根日 K，供前端按 60/120/250 根窗口左右回看。
  * 多取 270 个交易日是为了让展示窗口第一天的 MA250 仍可计算。
  */
 export async function fetchKlineChart(code, { limit } = {}) {

@@ -143,6 +143,7 @@ test("解析腾讯前复权日线并按日期排序", () => {
   assert.equal(bars.length, 2);
   assert.equal(bars[0].date, "2026-12-24");
   assert.equal(bars[1].close, 10.9);
+  assert.equal(bars[1].volume, 401138);
 });
 
 test("解析新浪日线并按日期排序", () => {

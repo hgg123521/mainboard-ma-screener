@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { fetchKlineChart } from "./kline_service.mjs";
+import { fetchIntradayChart } from "./intraday_service.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(SCRIPT_DIR, "web-public");
@@ -33,6 +34,7 @@ const STATIC_FILES = new Map([
   ["/app.css", ["app.css", "text/css; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/kline.js", ["kline.js", "text/javascript; charset=utf-8"]],
+  ["/intraday.js", ["intraday.js", "text/javascript; charset=utf-8"]],
 ]);
 
 let datasetCache = {
@@ -300,6 +302,23 @@ async function handleKline(requestUrl, response) {
   }
 }
 
+async function handleIntraday(requestUrl, response) {
+  try {
+    const payload = await fetchIntradayChart(
+      requestUrl.searchParams.get("code"),
+      {
+        date: requestUrl.searchParams.get("date"),
+      },
+    );
+    sendJson(response, 200, payload);
+  } catch (error) {
+    sendJson(response, error.statusCode || 502, {
+      ok: false,
+      error: error.message || "日内 K 线暂时无法获取",
+    });
+  }
+}
+
 async function handleRefresh(request, response) {
   if (job.running) {
     sendJson(response, 409, {
@@ -497,6 +516,10 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === "GET" && requestUrl.pathname === "/api/kline") {
       await handleKline(requestUrl, response);
+      return;
+    }
+    if (request.method === "GET" && requestUrl.pathname === "/api/intraday") {
+      await handleIntraday(requestUrl, response);
       return;
     }
     if (

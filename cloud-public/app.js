@@ -1,4 +1,4 @@
-import { openKline } from "./kline.js?v=1";
+import { openKline } from "./kline.js?v=3";
 
 const elements = {
   ySlider: document.querySelector("#ySlider"),

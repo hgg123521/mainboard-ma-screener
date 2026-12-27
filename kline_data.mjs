@@ -1,6 +1,6 @@
 export const KLINE_MIN_LIMIT = 60;
-export const KLINE_MAX_LIMIT = 250;
-export const KLINE_DEFAULT_LIMIT = 120;
+export const KLINE_MAX_LIMIT = 520;
+export const KLINE_DEFAULT_LIMIT = 520;
 
 function finitePositive(value) {
   const number = Number(value);

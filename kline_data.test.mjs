@@ -26,7 +26,7 @@ function makeBars(count) {
 }
 
 test("parseKlineLimit 限制查询范围并取整", () => {
-  assert.equal(parseKlineLimit(undefined), 120);
+  assert.equal(parseKlineLimit(undefined), 520);
   assert.equal(parseKlineLimit("59"), KLINE_MIN_LIMIT);
   assert.equal(parseKlineLimit("999"), KLINE_MAX_LIMIT);
   assert.equal(parseKlineLimit("120.6"), 121);

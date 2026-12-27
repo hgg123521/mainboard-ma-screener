@@ -1,3 +1,8 @@
+import {
+  closeIntraday,
+  openIntraday,
+} from "./intraday.js?v=2";
+
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const RANGE_OPTIONS = new Set([60, 120, 250]);
 const CHART_CACHE_MS = 45_000;
@@ -12,6 +17,10 @@ const elements = {
   state: document.querySelector("#klineState"),
   chart: document.querySelector("#klineChart"),
   readout: document.querySelector("#klineReadout"),
+  earlierButton: document.querySelector("#klineEarlier"),
+  laterButton: document.querySelector("#klineLater"),
+  latestButton: document.querySelector("#klineLatest"),
+  windowLabel: document.querySelector("#klineWindow"),
   rangeButtons: [...document.querySelectorAll("[data-kline-range]")],
   maButtons: [...document.querySelectorAll("[data-kline-ma]")],
 };
@@ -33,6 +42,8 @@ const state = {
   renderFrame: 0,
   geometry: null,
   resizeObserver: null,
+  viewEndIndex: null,
+  drag: null,
 };
 
 function formatPrice(value, digits = 2) {
@@ -80,7 +91,7 @@ function apiPath(code) {
     : "/api/kline";
   const query = new URLSearchParams({
     code,
-    limit: "250",
+    limit: "520",
   });
   return `${path}?${query}`;
 }
@@ -159,9 +170,62 @@ function setReadyControls() {
   elements.refreshButton.textContent = "刷新 K 线";
 }
 
-function visibleBars() {
+function clampViewEnd(value, total, range) {
+  return Math.max(range - 1, Math.min(total - 1, value));
+}
+
+function currentWindow() {
   const bars = state.payload?.bars ?? [];
-  return bars.slice(-state.range);
+  if (!bars.length) {
+    return { bars: [], start: 0, end: -1, total: 0 };
+  }
+  const end = clampViewEnd(
+    state.viewEndIndex ?? bars.length - 1,
+    bars.length,
+    Math.min(state.range, bars.length),
+  );
+  state.viewEndIndex = end;
+  const start = Math.max(0, end - state.range + 1);
+  return {
+    bars: bars.slice(start, end + 1),
+    start,
+    end,
+    total: bars.length,
+  };
+}
+
+function visibleBars() {
+  return currentWindow().bars;
+}
+
+function updatePanControls(barWindow) {
+  const first = barWindow.bars[0];
+  const last = barWindow.bars.at(-1);
+  if (!first || !last) {
+    elements.windowLabel.textContent = "暂无区间";
+    elements.earlierButton.disabled = true;
+    elements.laterButton.disabled = true;
+    elements.latestButton.disabled = true;
+    return;
+  }
+  elements.windowLabel.textContent = `${first.date} 至 ${last.date} · ${barWindow.start + 1}-${barWindow.end + 1}/${barWindow.total}`;
+  elements.earlierButton.disabled = barWindow.start <= 0;
+  elements.laterButton.disabled = barWindow.end >= barWindow.total - 1;
+  elements.latestButton.disabled = barWindow.end >= barWindow.total - 1;
+}
+
+function panBy(bars, { absolute = false } = {}) {
+  const allBars = state.payload?.bars ?? [];
+  if (!allBars.length) {
+    return;
+  }
+  const currentEnd = state.viewEndIndex ?? allBars.length - 1;
+  state.viewEndIndex = clampViewEnd(
+    absolute ? bars : currentEnd + bars,
+    allBars.length,
+    Math.min(state.range, allBars.length),
+  );
+  scheduleRender();
 }
 
 function rangeIndices(count, wantedCount) {
@@ -178,7 +242,8 @@ function rangeIndices(count, wantedCount) {
 
 function updateReadout(bar) {
   if (!bar) {
-    elements.readout.textContent = "移动鼠标或轻触图表查看单日数据";
+    elements.readout.textContent =
+      "移动查看单日数据 · 按住左右拖动 · 点击单日打开日内K线";
     return;
   }
   const change =
@@ -193,7 +258,8 @@ function updateReadout(bar) {
       change,
       2,
     )}</span>
-    <span>量 <b>${formatVolume(bar.volume)}</b></span>
+    <span>成交量 <b>${formatVolume(bar.volume)}</b></span>
+    <span class="kline-readout-action">点击打开日内 K 线</span>
   `;
 }
 
@@ -222,7 +288,8 @@ function drawLine(parent, points, color, className) {
 }
 
 function renderChart() {
-  const bars = visibleBars();
+  const barWindow = currentWindow();
+  const bars = barWindow.bars;
   const chart = elements.chart;
   if (!bars.length) {
     showChartMessage({
@@ -343,6 +410,14 @@ function renderChart() {
   );
   chart.append(grid);
 
+  const volumeTitle = svgElement("text", {
+    x: left + 2,
+    y: volumeTop + 9,
+    class: "kline-volume-title",
+  });
+  volumeTitle.textContent = `成交量 ${formatVolume(maxVolume)}`;
+  chart.append(volumeTitle);
+
   const volumeGroup = svgElement("g", { class: "kline-volume" });
   const candleGroup = svgElement("g", {
     "clip-path": "url(#klinePlotClip)",
@@ -452,6 +527,7 @@ function renderChart() {
 
   state.geometry = {
     bars,
+    globalStartIndex: barWindow.start,
     left,
     plotWidth,
     plotRight,
@@ -459,6 +535,7 @@ function renderChart() {
     crosshair,
     crosshairLine,
   };
+  updatePanControls(barWindow);
 
   const selectedIndex = (event) => {
     const geometry = state.geometry;
@@ -492,6 +569,9 @@ function renderChart() {
   };
 
   interaction.addEventListener("pointermove", (event) => {
+    if (state.drag) {
+      return;
+    }
     const index = selectedIndex(event);
     if (index !== null) {
       showCrosshair(index);
@@ -499,10 +579,29 @@ function renderChart() {
     }
   });
   interaction.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !state.geometry) {
+      return;
+    }
     const index = selectedIndex(event);
     if (index !== null) {
       showCrosshair(index);
     }
+    const bounds = chart.getBoundingClientRect();
+    if (bounds.width <= 0 || index === null) {
+      return;
+    }
+    const pixelPerBar = (bounds.width / width) * slotWidth;
+    state.drag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startEndIndex: state.viewEndIndex,
+      barIndex: index,
+      pixelPerBar: Math.max(0.01, pixelPerBar),
+      moved: false,
+    };
+    chart.classList.add("is-dragging");
+    chart.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
   });
   interaction.addEventListener("pointerleave", () => {
     if (state.geometry) {
@@ -520,6 +619,69 @@ function scheduleRender() {
     if (elements.dialog.open && state.payload) {
       renderChart();
     }
+  });
+}
+
+function handlePanMove(event) {
+  const drag = state.drag;
+  if (!drag || event.pointerId !== drag.pointerId) {
+    return;
+  }
+  const deltaX = event.clientX - drag.startX;
+  if (Math.abs(deltaX) >= 4) {
+    drag.moved = true;
+  }
+  if (!drag.moved) {
+    return;
+  }
+  const allBars = state.payload?.bars ?? [];
+  if (!allBars.length) {
+    return;
+  }
+  const deltaBars = Math.round(deltaX / drag.pixelPerBar);
+  const nextEnd = clampViewEnd(
+    drag.startEndIndex - deltaBars,
+    allBars.length,
+    Math.min(state.range, allBars.length),
+  );
+  if (nextEnd !== state.viewEndIndex) {
+    state.viewEndIndex = nextEnd;
+    scheduleRender();
+  }
+  event.preventDefault();
+}
+
+function handlePanEnd(event, { cancelled = false } = {}) {
+  const drag = state.drag;
+  if (!drag || event.pointerId !== drag.pointerId) {
+    return;
+  }
+  const geometry = state.geometry;
+  const allBars = state.payload?.bars ?? [];
+  state.drag = null;
+  elements.chart.classList.remove("is-dragging");
+  try {
+    if (elements.chart.hasPointerCapture?.(event.pointerId)) {
+      elements.chart.releasePointerCapture(event.pointerId);
+    }
+  } catch {
+    // Pointer capture may already be released when the dialog closes.
+  }
+  if (cancelled || drag.moved || !geometry) {
+    return;
+  }
+  const globalIndex = geometry.globalStartIndex + drag.barIndex;
+  const selectedBar =
+    geometry.bars[drag.barIndex] ?? allBars[globalIndex];
+  if (!selectedBar) {
+    return;
+  }
+  openIntraday({
+    code: state.code,
+    name: state.name,
+    date: selectedBar.date,
+    bar: selectedBar,
+    previousClose: allBars[globalIndex - 1]?.close ?? null,
   });
 }
 
@@ -618,6 +780,8 @@ export function openKline({ code, name, row }) {
   state.row = row ?? null;
   state.payload = null;
   state.geometry = null;
+  state.viewEndIndex = null;
+  state.drag = null;
   state.requestId += 1;
   elements.title.textContent = `${state.name} ${state.code}`;
   elements.subtitle.textContent = "日K · 前复权 · 正在读取行情";
@@ -650,6 +814,16 @@ if (elements.dialog) {
   elements.refreshButton?.addEventListener("click", () => {
     loadKline({ force: true });
   });
+  elements.earlierButton?.addEventListener("click", () => {
+    panBy(-Math.max(12, Math.round(state.range * 0.9)));
+  });
+  elements.laterButton?.addEventListener("click", () => {
+    panBy(Math.max(12, Math.round(state.range * 0.9)));
+  });
+  elements.latestButton?.addEventListener("click", () => {
+    const bars = state.payload?.bars ?? [];
+    panBy(Math.max(0, bars.length - 1), { absolute: true });
+  });
   elements.dialog.addEventListener("click", (event) => {
     if (event.target === elements.dialog) {
       closeKline();
@@ -657,8 +831,16 @@ if (elements.dialog) {
   });
   elements.dialog.addEventListener("close", () => {
     state.requestId += 1;
+    state.drag = null;
+    elements.chart.classList.remove("is-dragging");
     state.controller?.abort();
+    closeIntraday();
     state.resizeObserver?.disconnect();
+  });
+  window.addEventListener("pointermove", handlePanMove, { passive: false });
+  window.addEventListener("pointerup", (event) => handlePanEnd(event));
+  window.addEventListener("pointercancel", (event) => {
+    handlePanEnd(event, { cancelled: true });
   });
   elements.rangeButtons.forEach((button) => {
     button.addEventListener("click", () => {
