@@ -79,12 +79,20 @@ test("实时价按新交易日精确重算 MA30、MA60 和 MA250", () => {
   const baseline = buildLiveBaseline({
     marketDate,
     generatedAt: "2026-12-25T08:00:00.000Z",
-    rows: [{ code: "600000", name: "浦发银行", liveBase }],
+    rows: [
+      {
+        code: "600000",
+        name: "浦发银行",
+        liveBase,
+        dailyChangePct: 1.25,
+      },
+    ],
   });
   const quote = {
     code: "600000",
     name: "浦发银行",
     price: 13,
+    previousClose: 12.5,
     volume: 1234,
     quoteDate: "2026-12-28",
     quoteTime: "2026-12-28T10:00:00+08:00",
@@ -108,6 +116,7 @@ test("实时价按新交易日精确重算 MA30、MA60 和 MA250", () => {
   assert.equal(row[3], Number(expectedMa30.toFixed(4)));
   assert.equal(row[4], Number(expectedMa60.toFixed(4)));
   assert.equal(row[5], Number(expectedMa250.toFixed(4)));
+  assertClose(row[11], ((13 - 12.5) / 12.5) * 100);
   assert.equal(snapshot.realtime, true);
   assert.equal(snapshot.marketDate, "2026-12-28");
 });
@@ -118,7 +127,14 @@ test("实时行情无成交或为 ST 时不得命中", () => {
   const liveBase = buildLiveBaselineMetrics(bars, marketDate);
   const baseline = buildLiveBaseline({
     marketDate,
-    rows: [{ code: "600000", name: "浦发银行", liveBase }],
+    rows: [
+      {
+        code: "600000",
+        name: "浦发银行",
+        liveBase,
+        dailyChangePct: -1.75,
+      },
+    ],
   });
   for (const quote of [
     { ...liveBase, price: 13, volume: 0, quoteDate: "2026-12-28" },
@@ -136,6 +152,11 @@ test("实时行情无成交或为 ST 时不得命中", () => {
       { quoteDate: "2026-12-28" },
     );
     assert.equal(snapshot.rows[0][7], 0);
+    if (quote.volume === 0) {
+      assert.equal(snapshot.rows[0][11], -1.75);
+    } else {
+      assertClose(snapshot.rows[0][11], 1.8011);
+    }
   }
 });
 

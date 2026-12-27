@@ -96,6 +96,7 @@ export function buildLiveBaseline(dataset) {
       code: String(row.code),
       name: String(row.name ?? ""),
       ...row.liveBase,
+      dailyChangePct: finiteNumber(row.dailyChangePct),
     }));
 
   return {
@@ -343,6 +344,7 @@ export function buildIntradaySnapshot(
         0,
         null,
         null,
+        rounded(base.dailyChangePct),
       ];
     }
 
@@ -368,6 +370,12 @@ export function buildIntradaySnapshot(
       close > ma60 &&
       close > ma250 &&
       ma30 > ma60;
+    const dailyChangePct = percentageChange(
+      close,
+      Number(quote.previousClose) > 0
+        ? Number(quote.previousClose)
+        : Number(base.close),
+    );
 
     return [
       String(base.code),
@@ -381,11 +389,12 @@ export function buildIntradaySnapshot(
       angleMask(slopes),
       rounded(slopes.ma30Slope20Pct),
       rounded(slopes.ma60Slope20Pct),
+      rounded(dailyChangePct),
     ];
   });
 
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     generatedAt,
     refreshedAt: generatedAt,
     marketDate: quoteDate,
@@ -408,6 +417,7 @@ export function buildIntradaySnapshot(
       "angleMask",
       "ma30Slope20Pct",
       "ma60Slope20Pct",
+      "dailyChangePct",
     ],
     rows,
   };

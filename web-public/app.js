@@ -1,4 +1,4 @@
-import { openKline } from "./kline.js?v=3";
+import { openKline } from "./kline.js?v=5";
 
 const elements = {
   ySlider: document.querySelector("#ySlider"),
@@ -189,6 +189,7 @@ function normalizeSnapshot(dataset) {
     angleMask: Number(valueAt(row, "angleMask")),
     ma30Slope20Pct: valueAt(row, "ma30Slope20Pct"),
     ma60Slope20Pct: valueAt(row, "ma60Slope20Pct"),
+    dailyChangePct: valueAt(row, "dailyChangePct"),
   }));
 
   return { ...dataset, rows };
@@ -225,6 +226,7 @@ function buildLocalScreen(dataset, y) {
         name: String(row.name ?? "").replace(/^XD/, ""),
         marketDate: row.marketDate,
         close,
+        dailyChangePct: finiteNumber(row.dailyChangePct),
         ma30,
         ma60,
         ma250,
@@ -336,8 +338,14 @@ function renderTable() {
     tableRow.append(stockCell);
 
     tableRow.append(makeCell(formatPrice(row.close)));
-    tableRow.append(makeCell(formatMa(row.ma30)));
-    tableRow.append(makeCell(formatMa(row.ma60)));
+    const changeCell = makeCell(formatPercent(row.dailyChangePct));
+    changeCell.className =
+      row.dailyChangePct > 0
+        ? "change-up"
+        : row.dailyChangePct < 0
+          ? "change-down"
+          : "change-flat";
+    tableRow.append(changeCell);
     tableRow.append(makeCell(formatMa(row.ma250)));
 
     const gapCell = document.createElement("td");
@@ -347,14 +355,6 @@ function renderTable() {
     gapBadge.title = `差值占股价 ${row.gapPercent.toFixed(3)}%`;
     gapCell.append(gapBadge);
     tableRow.append(gapCell);
-
-    const ma30Slope = makeCell(formatPercent(row.ma30Slope20Pct));
-    ma30Slope.className =
-      row.ma30Slope20Pct > 0 ? "slope-up" : "slope-down";
-    const ma60Slope = makeCell(formatPercent(row.ma60Slope20Pct));
-    ma60Slope.className =
-      row.ma60Slope20Pct > 0 ? "slope-up" : "slope-down";
-    tableRow.append(ma30Slope, ma60Slope);
 
     const klineCell = document.createElement("td");
     klineCell.className = "kline-cell";
@@ -663,6 +663,18 @@ function shouldApplyFallback(dataset) {
   if (dataset.marketDate > state.dataset.marketDate) {
     return true;
   }
+  const hasDailyChange = (snapshot) =>
+    Array.isArray(snapshot?.columns) &&
+    snapshot.columns.includes("dailyChangePct");
+  if (
+    dataset.marketDate === state.dataset.marketDate &&
+    !dataset.realtime &&
+    hasDailyChange(state.dataset) &&
+    !hasDailyChange(dataset)
+  ) {
+    // 避免云端旧版后备快照覆盖带涨跌幅的新首屏快照。
+    return false;
+  }
   return (
     dataset.marketDate === state.dataset.marketDate &&
     (!state.dataset.realtime || dataset.realtime === true)
@@ -733,17 +745,12 @@ function exportCsv() {
     "股票名称",
     "交易日",
     "当前价x",
-    "MA30",
-    "MA60",
+    "今日涨跌幅(%)",
     "MA250",
     "MA30-MA60",
     "(MA30-MA60)/x",
     "差值占股价(%)",
     "y",
-    "MA30斜率5日(%)",
-    "MA60斜率5日(%)",
-    "MA30斜率20日(%)",
-    "MA60斜率20日(%)",
   ];
   const lines = [
     headers.map(encodeCsvCell).join(","),
@@ -753,17 +760,12 @@ function exportCsv() {
         row.name,
         row.marketDate,
         row.close,
-        row.ma30,
-        row.ma60,
+        row.dailyChangePct,
         row.ma250,
         row.gap,
         row.gapToPrice,
         row.gapPercent,
         state.y,
-        row.ma30Slope5Pct,
-        row.ma60Slope5Pct,
-        row.ma30Slope20Pct,
-        row.ma60Slope20Pct,
       ]
         .map(encodeCsvCell)
         .join(","),

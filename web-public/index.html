@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <title>A 股主板均线筛选</title>
-    <link rel="stylesheet" href="./app.css?v=7">
+    <link rel="stylesheet" href="./app.css?v=9">
   </head>
   <body>
     <header class="topbar">
@@ -196,12 +196,9 @@
                 <th scope="col">#</th>
                 <th scope="col">股票</th>
                 <th scope="col">当前价 x</th>
-                <th scope="col">MA30</th>
-                <th scope="col">MA60</th>
+                <th scope="col">今日涨跌幅</th>
                 <th scope="col">MA250</th>
                 <th scope="col">(MA30−MA60)/x</th>
-                <th scope="col">MA30 20日斜率</th>
-                <th scope="col">MA60 20日斜率</th>
                 <th scope="col">日K线</th>
               </tr>
             </thead>
@@ -339,7 +336,7 @@
 
         <footer class="kline-footnote">
           <span>红色上涨 · 绿色下跌 · 下方柱状图为成交量（手）</span>
-          <span>按住图表左右拖动回看 · 单击任意日 K 打开日内明细</span>
+          <span>按住图表左右拖动回看 · 单击任意日 K 打开连续分时行情</span>
         </footer>
       </div>
     </dialog>
@@ -352,19 +349,19 @@
       <div class="kline-modal">
         <header class="kline-modal-heading intraday-heading">
           <div>
-            <span class="section-kicker">INTRADAY CANDLE DETAIL</span>
-            <h2 id="intradayTitle">日内 K 线详情</h2>
-            <p id="intradaySubtitle">正在准备分钟行情</p>
+            <span class="section-kicker">INTRADAY TIME SERIES</span>
+            <h2 id="intradayTitle">日内分时行情</h2>
+            <p id="intradaySubtitle">正在准备连续分时行情</p>
           </div>
           <div class="kline-heading-actions">
             <button type="button" class="kline-text-button" id="intradayRefresh">
-              刷新明细
+              刷新分时
             </button>
             <button
               type="button"
               class="kline-close-button"
               id="intradayClose"
-              aria-label="关闭日内 K 线窗口"
+              aria-label="关闭日内分时窗口"
             >
               ×
             </button>
@@ -377,7 +374,7 @@
           <span>图表周期</span>
           <strong id="intradayPeriod">读取中</strong>
           <i></i>
-          <span>红涨绿跌 · 下方为成交量（手） · 橙色线为均价参考</span>
+          <span>连续价格线 · 橙色为均价 · 下方为成交量（手） · 十字光标查看明细</span>
         </div>
 
         <div class="kline-chart-shell intraday-chart-shell">
@@ -386,17 +383,17 @@
             class="kline-chart intraday-chart"
             id="intradayChart"
             role="img"
-            aria-label="股票日内分钟 K 线图"
+            aria-label="股票日内连续分时行情图"
             hidden
           ></svg>
         </div>
 
         <div class="kline-readout" id="intradayReadout" aria-live="polite">
-          移动鼠标或轻触图表查看该分钟的行情
+          移动鼠标或轻触图表查看连续分时数据
         </div>
 
         <footer class="kline-footnote">
-          <span>优先显示 1 分钟 K；较早日期自动回退为 5/15/30/60 分钟 K</span>
+          <span>按 09:30–11:30、13:00–15:00 固定交易时段连续绘制</span>
           <span>日内行情仅供观察，不构成投资建议</span>
         </footer>
       </div>
@@ -406,7 +403,7 @@
       <p>本工具只执行条件筛选，不构成投资建议。行情接口临时波动时可重新更新。</p>
     </footer>
 
-    <script src="./snapshot-data.js?v=7"></script>
-    <script type="module" src="./app.js?v=7"></script>
+    <script src="./snapshot-data.js?v=8"></script>
+    <script type="module" src="./app.js?v=9"></script>
   </body>
 </html>

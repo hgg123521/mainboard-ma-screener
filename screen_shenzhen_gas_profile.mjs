@@ -269,6 +269,11 @@ function calculateMetrics(bars) {
   const closes = bars.map((bar) => bar.close);
   const volumes = bars.map((bar) => bar.volume);
   const close = closes.at(-1);
+  const previousClose = closes.at(-2) ?? null;
+  const dailyChangePct =
+    previousClose > 0
+      ? ((close - previousClose) / previousClose) * 100
+      : null;
   const ma = Object.fromEntries(
     [5, 10, 30, 60, 120, 250].map((period) => [
       period,
@@ -299,6 +304,8 @@ function calculateMetrics(bars) {
 
   return {
     close,
+    previousClose,
+    dailyChangePct,
     ma5: ma[5],
     ma10: ma[10],
     ma30: ma[30],

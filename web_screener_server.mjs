@@ -197,6 +197,7 @@ function evaluateCoreRow(row, y) {
       name: String(row.name ?? "").replace(/^XD/, ""),
       marketDate: row.marketDate,
       close,
+      dailyChangePct: finiteNumber(row.dailyChangePct),
       ma30,
       ma60,
       ma250,
@@ -314,7 +315,7 @@ async function handleIntraday(requestUrl, response) {
   } catch (error) {
     sendJson(response, error.statusCode || 502, {
       ok: false,
-      error: error.message || "日内 K 线暂时无法获取",
+      error: error.message || "日内分时暂时无法获取",
     });
   }
 }

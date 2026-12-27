@@ -38,6 +38,7 @@ test("紧凑快照保留严格阈值结果和均线方向", () => {
         ma60Slope5Pct: 0.2,
         ma30Slope20Pct: 0.3,
         ma60Slope20Pct: 0.4,
+        dailyChangePct: 2.34567,
       },
       {
         code: "600002",
@@ -73,6 +74,7 @@ test("紧凑快照保留严格阈值结果和均线方向", () => {
   assert.ok(first.gapToPrice < 0.02);
   assert.equal(first.baseOk, 1);
   assert.equal(first.angleMask, 15);
+  assert.equal(first.dailyChangePct, 2.3457);
 
   const second = Object.fromEntries(
     compact.columns.map((column, index) => [column, compact.rows[1][index]]),
@@ -80,6 +82,7 @@ test("紧凑快照保留严格阈值结果和均线方向", () => {
   assert.ok(second.gapToPrice >= 0.02);
   assert.equal(second.baseOk, 1);
   assert.equal(second.angleMask, 13);
+  assert.equal(second.dailyChangePct, null);
 });
 
 test("实际行情压缩后在各 y 值下与原始严格筛选完全一致", async () => {

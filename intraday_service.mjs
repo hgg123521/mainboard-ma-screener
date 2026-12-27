@@ -11,11 +11,11 @@ const MINUTE_ENDPOINTS = [
 const MINUTE_CACHE_MS = 30_000;
 const minuteCache = new Map();
 const PERIOD_LABELS = {
-  m1: "1分钟K",
-  m5: "5分钟K",
-  m15: "15分钟K",
-  m30: "30分钟K",
-  m60: "60分钟K",
+  m1: "1分钟",
+  m5: "5分钟",
+  m15: "15分钟",
+  m30: "30分钟",
+  m60: "60分钟",
 };
 const EXPECTED_BAR_COUNTS = {
   m1: 241,
@@ -142,7 +142,7 @@ export async function fetchIntradayChart(code, { date } = {}) {
   }
 
   const error = new Error(
-    `${requestedDate} 没有可用的日内分钟行情，行情源只保留最近若干交易日`,
+    `${requestedDate} 没有可用的日内分时行情，行情源只保留最近若干交易日`,
   );
   error.statusCode = 404;
   throw error;

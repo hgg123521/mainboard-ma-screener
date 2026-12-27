@@ -1,7 +1,7 @@
 import {
   closeIntraday,
   openIntraday,
-} from "./intraday.js?v=2";
+} from "./intraday.js?v=3";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const RANGE_OPTIONS = new Set([60, 120, 250]);
@@ -243,7 +243,7 @@ function rangeIndices(count, wantedCount) {
 function updateReadout(bar) {
   if (!bar) {
     elements.readout.textContent =
-      "移动查看单日数据 · 按住左右拖动 · 点击单日打开日内K线";
+      "移动查看单日数据 · 按住左右拖动 · 点击单日打开连续分时";
     return;
   }
   const change =
@@ -259,7 +259,7 @@ function updateReadout(bar) {
       2,
     )}</span>
     <span>成交量 <b>${formatVolume(bar.volume)}</b></span>
-    <span class="kline-readout-action">点击打开日内 K 线</span>
+    <span class="kline-readout-action">点击打开日内分时</span>
   `;
 }
 
@@ -301,12 +301,18 @@ function renderChart() {
   }
   showChart();
 
+  const chartBounds = chart.getBoundingClientRect();
+  const shell = chart.parentElement;
   const width = Math.max(
     300,
-    Math.round(elements.chart.parentElement?.clientWidth || 880),
+    Math.round(chartBounds.width || shell?.clientWidth || 880),
   );
   const compact = width < 560;
-  const height = compact ? 390 : 480;
+  const measuredHeight = Math.round(chartBounds.height || shell?.clientHeight || 0);
+  const height = Math.max(
+    compact ? 340 : 420,
+    measuredHeight || (compact ? 390 : 480),
+  );
   const left = compact ? 7 : 12;
   const rightLabelWidth = compact ? 52 : 61;
   const top = 17;
@@ -319,7 +325,7 @@ function renderChart() {
   const priceBottom = volumeTop - panelGap;
   const plotWidth = Math.max(1, plotRight - left);
   const slotWidth = plotWidth / bars.length;
-  const bodyWidth = Math.max(1.3, Math.min(10, slotWidth * 0.62));
+  const bodyWidth = Math.max(1.4, Math.min(12, slotWidth * 0.68));
 
   const maValues = [];
   if (state.visibleMa.get("ma30")) {

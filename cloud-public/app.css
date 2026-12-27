@@ -693,7 +693,7 @@ button {
 
 table {
   width: 100%;
-  min-width: 1030px;
+  min-width: 820px;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
@@ -773,13 +773,18 @@ tbody tr:hover {
   font-weight: 800;
 }
 
-.slope-up {
-  color: #a95d0f;
+.change-up {
+  color: #c8413b;
   font-weight: 800;
 }
 
-.slope-down {
-  color: #83908b;
+.change-down {
+  color: #187c5c;
+  font-weight: 800;
+}
+
+.change-flat {
+  color: #74827c;
 }
 
 .kline-cell {
@@ -908,16 +913,17 @@ tbody tr:hover {
 }
 
 .kline-dialog {
-  width: min(1000px, calc(100vw - 32px));
+  width: min(1680px, calc(100vw - 20px));
+  height: calc(100dvh - 20px);
   max-width: none;
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 20px);
   margin: auto;
   padding: 0;
   overflow: hidden;
   color: var(--ink);
   background: #fff;
   border: 0;
-  border-radius: 24px;
+  border-radius: 18px;
   box-shadow: 0 30px 90px rgba(4, 26, 20, 0.34);
 }
 
@@ -927,12 +933,16 @@ tbody tr:hover {
 }
 
 .kline-modal {
-  max-height: calc(100dvh - 32px);
+  height: 100%;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .kline-modal-heading {
+  flex: 0 0 auto;
   padding: 25px 28px 19px;
   display: flex;
   align-items: flex-start;
@@ -1008,6 +1018,7 @@ tbody tr:hover {
 }
 
 .kline-summary {
+  flex: 0 0 auto;
   padding: 17px 28px;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1052,7 +1063,16 @@ tbody tr:hover {
   color: var(--jade-dark);
 }
 
+.kline-summary-item.is-up strong {
+  color: #c8413b;
+}
+
+.kline-summary-item.is-down strong {
+  color: #187c5c;
+}
+
 .kline-toolbar {
+  flex: 0 0 auto;
   min-height: 55px;
   padding: 9px 28px;
   display: flex;
@@ -1063,6 +1083,7 @@ tbody tr:hover {
 }
 
 .kline-panbar {
+  flex: 0 0 auto;
   min-height: 43px;
   padding: 7px 28px;
   display: flex;
@@ -1185,15 +1206,18 @@ tbody tr:hover {
 }
 
 .kline-chart-shell {
+  flex: 1 0 420px;
   min-height: 420px;
   padding: 12px 13px 4px;
+  display: flex;
   background:
     linear-gradient(180deg, #fcfdfc, #fff 22%, #fff);
 }
 
 .kline-chart {
   width: 100%;
-  height: auto;
+  height: 100%;
+  min-height: 0;
   display: block;
   touch-action: pan-y;
   user-select: none;
@@ -1209,6 +1233,7 @@ tbody tr:hover {
 }
 
 .kline-state {
+  flex: 1;
   min-height: 390px;
   display: flex;
   align-items: center;
@@ -1300,6 +1325,12 @@ tbody tr:hover {
   vector-effect: non-scaling-stroke;
 }
 
+.kline-crosshair-dot {
+  fill: #fff;
+  stroke: #263b34;
+  stroke-width: 1.5;
+}
+
 .kline-interaction {
   cursor: grab;
   touch-action: pan-y;
@@ -1314,6 +1345,7 @@ tbody tr:hover {
 }
 
 .kline-readout {
+  flex: 0 0 auto;
   min-height: 45px;
   padding: 10px 28px;
   display: flex;
@@ -1355,7 +1387,7 @@ tbody tr:hover {
 }
 
 .intraday-dialog {
-  width: min(940px, calc(100vw - 32px));
+  width: min(1680px, calc(100vw - 20px));
 }
 
 .intraday-heading {
@@ -1397,7 +1429,8 @@ tbody tr:hover {
 }
 
 .intraday-chart-shell {
-  min-height: 410px;
+  flex-basis: 445px;
+  min-height: 445px;
 }
 
 .intraday-prev-line {
@@ -1407,7 +1440,26 @@ tbody tr:hover {
   opacity: 0.75;
 }
 
+.intraday-price-label.is-up {
+  fill: #c8413b;
+  font-weight: 800;
+}
+
+.intraday-price-label.is-down {
+  fill: #187c5c;
+  font-weight: 800;
+}
+
+.intraday-price-line {
+  filter: drop-shadow(0 1px 1px rgba(36, 55, 48, 0.08));
+}
+
+.intraday-average-line {
+  opacity: 0.95;
+}
+
 .kline-footnote {
+  flex: 0 0 auto;
   padding: 11px 28px 14px;
   display: flex;
   justify-content: space-between;
@@ -1560,12 +1612,14 @@ tbody tr:hover {
 
   .kline-dialog {
     width: calc(100vw - 12px);
+    height: calc(100dvh - 12px);
     max-height: calc(100dvh - 12px);
-    border-radius: 18px;
+    border-radius: 14px;
   }
 
   .kline-modal {
-    max-height: calc(100dvh - 12px);
+    height: 100%;
+    max-height: none;
   }
 
   .kline-modal-heading {
@@ -1617,6 +1671,7 @@ tbody tr:hover {
   }
 
   .kline-chart-shell {
+    flex-basis: 365px;
     min-height: 365px;
     padding: 7px 4px 2px;
   }
@@ -1651,6 +1706,7 @@ tbody tr:hover {
   }
 
   .intraday-chart-shell {
+    flex-basis: 350px;
     min-height: 350px;
   }
 

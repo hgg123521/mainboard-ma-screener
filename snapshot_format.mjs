@@ -10,6 +10,7 @@ export const COMPACT_SNAPSHOT_COLUMNS = Object.freeze([
   "angleMask",
   "ma30Slope20Pct",
   "ma60Slope20Pct",
+  "dailyChangePct",
 ]);
 
 function finiteNumber(value) {
@@ -68,6 +69,7 @@ export function compactSnapshot(dataset) {
       angleMask(row),
       roundedNumber(row.ma30Slope20Pct, 4),
       roundedNumber(row.ma60Slope20Pct, 4),
+      roundedNumber(row.dailyChangePct, 4),
     ];
   });
 
@@ -76,7 +78,7 @@ export function compactSnapshot(dataset) {
     : dataset.rows.filter((row) => row.status === "error").length;
 
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     generatedAt: dataset.generatedAt ?? null,
     marketDate: dataset.marketDate ?? null,
     mode: dataset.mode ?? "core",

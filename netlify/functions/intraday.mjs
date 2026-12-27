@@ -28,7 +28,7 @@ export default async function getIntraday(request) {
     return Response.json(
       {
         ok: false,
-        error: error.message || "日内 K 线暂时无法获取",
+        error: error.message || "日内分时暂时无法获取",
       },
       { status, headers },
     );
