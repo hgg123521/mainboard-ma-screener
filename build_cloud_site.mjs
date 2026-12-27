@@ -21,7 +21,7 @@ const CLOUD_PAYLOAD_FILE = path.join(
   "web-data",
   "latest.cloud.json",
 );
-const STATIC_FILES = ["index.html", "app.css", "app.js"];
+const STATIC_FILES = ["index.html", "app.css", "app.js", "kline.js"];
 
 if (path.dirname(OUTPUT_DIR) !== ROOT) {
   throw new Error("拒绝清理项目目录之外的路径");

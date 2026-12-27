@@ -10,7 +10,7 @@
     "screen:gas:daily": "powershell -NoProfile -ExecutionPolicy Bypass -File ./run_daily_screen.ps1",
     "web": "node web_screener_server.mjs",
     "build:cloud": "node build_cloud_site.mjs",
-    "test": "node --test stock_screener.test.mjs snapshot_format.test.mjs intraday_snapshot.test.mjs"
+    "test": "node --test stock_screener.test.mjs snapshot_format.test.mjs intraday_snapshot.test.mjs kline_data.test.mjs"
   },
   "engines": {
     "node": ">=20"

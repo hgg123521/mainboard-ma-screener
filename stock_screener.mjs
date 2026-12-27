@@ -397,11 +397,15 @@ async function fetchSinaDailyBars(
   return applyForwardAdjustment(bars, factors);
 }
 
-async function fetchDailyBars(symbol, options) {
+async function fetchDailyBars(
+  symbol,
+  options,
+  { dataLength = 320 } = {},
+) {
   let tencentError;
   try {
     const payload = await fetchKlinePayload(
-      `${symbol},day,,,320,qfq`,
+      `${symbol},day,,,${dataLength},qfq`,
       options,
     );
     const bars = parseTencentKline(payload, symbol);
@@ -414,7 +418,7 @@ async function fetchDailyBars(symbol, options) {
   }
 
   try {
-    const bars = await fetchSinaDailyBars(symbol, options);
+    const bars = await fetchSinaDailyBars(symbol, options, { dataLength });
     if (bars.length === 0) {
       throw new Error("新浪接口返回的日线为空");
     }

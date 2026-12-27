@@ -88,6 +88,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\start_web_screener.ps1
 - 导出当前筛选结果为 UTF-8 CSV，可直接用 Excel 打开。
 - 点击“立即刷新”获取最新可用行情；在线版强制检查实时行情，本地版重新扫描。
 - 显示行情交易日、扫描数量、数据失败数量和每只股票的均线指标。
+- 点击结果表最右侧的“查看”打开前复权日 K 线，可显示或隐藏
+  MA30、MA60、MA250，并切换最近 60、120、250 个交易日。
+- 日 K 图包含开高低收、成交量和单日数据提示；红色表示上涨，绿色表示下跌。
 
 ## 每日更新
 
@@ -125,7 +128,7 @@ node screen_shenzhen_gas_profile.mjs `
 运行测试：
 
 ```powershell
-node --test stock_screener.test.mjs snapshot_format.test.mjs intraday_snapshot.test.mjs
+node --test stock_screener.test.mjs snapshot_format.test.mjs intraday_snapshot.test.mjs kline_data.test.mjs
 ```
 
 ## 计算口径

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <title>A 股主板均线筛选</title>
-    <link rel="stylesheet" href="./app.css?v=4">
+    <link rel="stylesheet" href="./app.css?v=5">
   </head>
   <body>
     <header class="topbar">
@@ -202,6 +202,7 @@
                 <th scope="col">(MA30−MA60)/x</th>
                 <th scope="col">MA30 20日斜率</th>
                 <th scope="col">MA60 20日斜率</th>
+                <th scope="col">日K线</th>
               </tr>
             </thead>
             <tbody id="resultsBody"></tbody>
@@ -245,11 +246,98 @@
       </section>
     </main>
 
+    <dialog class="kline-dialog" id="klineDialog" aria-labelledby="klineTitle">
+      <div class="kline-modal">
+        <header class="kline-modal-heading">
+          <div>
+            <span class="section-kicker">PRICE &amp; MOVING AVERAGES</span>
+            <h2 id="klineTitle">股票日 K 线</h2>
+            <p id="klineSubtitle">日K · 前复权 · 正在读取行情</p>
+          </div>
+          <div class="kline-heading-actions">
+            <button type="button" class="kline-text-button" id="klineRefresh">
+              刷新 K 线
+            </button>
+            <button
+              type="button"
+              class="kline-close-button"
+              id="klineClose"
+              aria-label="关闭 K 线窗口"
+            >
+              ×
+            </button>
+          </div>
+        </header>
+
+        <div class="kline-summary" id="klineSummary"></div>
+
+        <div class="kline-toolbar">
+          <div class="kline-range" role="group" aria-label="K 线显示周期">
+            <button type="button" data-kline-range="60" aria-pressed="false">
+              60日
+            </button>
+            <button type="button" data-kline-range="120" aria-pressed="true">
+              120日
+            </button>
+            <button type="button" data-kline-range="250" aria-pressed="false">
+              250日
+            </button>
+          </div>
+          <div class="kline-ma-legend" aria-label="显示或隐藏均线">
+            <button
+              type="button"
+              data-kline-ma="ma30"
+              class="is-active"
+              aria-pressed="true"
+            >
+              <i class="ma-color ma30"></i>MA30
+            </button>
+            <button
+              type="button"
+              data-kline-ma="ma60"
+              class="is-active"
+              aria-pressed="true"
+            >
+              <i class="ma-color ma60"></i>MA60
+            </button>
+            <button
+              type="button"
+              data-kline-ma="ma250"
+              class="is-active"
+              aria-pressed="true"
+            >
+              <i class="ma-color ma250"></i>MA250
+            </button>
+          </div>
+        </div>
+
+        <div class="kline-chart-shell">
+          <div class="kline-state" id="klineState" hidden></div>
+          <svg
+            class="kline-chart"
+            id="klineChart"
+            role="img"
+            aria-label="股票日 K 线图"
+            hidden
+          ></svg>
+        </div>
+
+        <div class="kline-readout" id="klineReadout" aria-live="polite">
+          移动鼠标或轻触图表查看单日数据
+        </div>
+
+        <footer class="kline-footnote">
+          <span>红色上涨 · 绿色下跌 · 影线与成交量对应日 K</span>
+          <span>点击均线名称可单独显示或隐藏</span>
+        </footer>
+      </div>
+    </dialog>
+
     <footer class="footer">
       <p>本工具只执行条件筛选，不构成投资建议。行情接口临时波动时可重新更新。</p>
     </footer>
 
-    <script src="./snapshot-data.js?v=4"></script>
-    <script type="module" src="./app.js?v=4"></script>
+    <script src="./snapshot-data.js?v=5"></script>
+    <script type="module" src="./app.js?v=5"></script>
   </body>
 </html>

@@ -1,3 +1,5 @@
+import { openKline } from "./kline.js?v=1";
+
 const elements = {
   ySlider: document.querySelector("#ySlider"),
   yInput: document.querySelector("#yInput"),
@@ -353,6 +355,28 @@ function renderTable() {
     ma60Slope.className =
       row.ma60Slope20Pct > 0 ? "slope-up" : "slope-down";
     tableRow.append(ma30Slope, ma60Slope);
+
+    const klineCell = document.createElement("td");
+    klineCell.className = "kline-cell";
+    const klineButton = document.createElement("button");
+    klineButton.type = "button";
+    klineButton.className = "kline-trigger";
+    klineButton.dataset.code = row.code;
+    klineButton.setAttribute(
+      "aria-label",
+      `查看 ${row.name} ${row.code} 的日 K 线`,
+    );
+    klineButton.innerHTML =
+      '<span class="kline-trigger-icon" aria-hidden="true"><i></i><i></i><i></i></span>查看';
+    klineButton.addEventListener("click", () => {
+      openKline({
+        code: row.code,
+        name: row.name,
+        row,
+      });
+    });
+    klineCell.append(klineButton);
+    tableRow.append(klineCell);
     elements.resultsBody.append(tableRow);
   }
 
@@ -797,6 +821,23 @@ if (state.dataset) {
     ? `行情快照已加载 · ${state.screen.marketDate}`
     : `本地行情已加载 · ${state.screen.marketDate}`;
 }
+
+const linkedKlineCode = new URLSearchParams(window.location.search).get(
+  "kline",
+);
+if (linkedKlineCode && state.screen) {
+  const linkedRow = state.screen.rows.find(
+    (row) => row.code === linkedKlineCode,
+  );
+  if (linkedRow) {
+    openKline({
+      code: linkedRow.code,
+      name: linkedRow.name,
+      row: linkedRow,
+    });
+  }
+}
+
 if (isStaticDeployment) {
   elements.refreshButton.hidden = false;
   elements.updateNote.textContent = "每 60 秒自动检查 · 可随时立即刷新";

@@ -6,6 +6,8 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { fetchKlineChart } from "./kline_service.mjs";
+
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(SCRIPT_DIR, "web-public");
 const DATA_DIR = path.join(SCRIPT_DIR, "web-data");
@@ -30,6 +32,7 @@ const STATIC_FILES = new Map([
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/app.css", ["app.css", "text/css; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
+  ["/kline.js", ["kline.js", "text/javascript; charset=utf-8"]],
 ]);
 
 let datasetCache = {
@@ -280,6 +283,23 @@ async function handleStatus(response) {
   });
 }
 
+async function handleKline(requestUrl, response) {
+  try {
+    const payload = await fetchKlineChart(
+      requestUrl.searchParams.get("code"),
+      {
+        limit: requestUrl.searchParams.get("limit"),
+      },
+    );
+    sendJson(response, 200, payload);
+  } catch (error) {
+    sendJson(response, error.statusCode || 502, {
+      ok: false,
+      error: error.message || "日 K 线暂时无法获取",
+    });
+  }
+}
+
 async function handleRefresh(request, response) {
   if (job.running) {
     sendJson(response, 409, {
@@ -473,6 +493,10 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === "GET" && requestUrl.pathname === "/api/screen") {
       await handleScreen(requestUrl, response);
+      return;
+    }
+    if (request.method === "GET" && requestUrl.pathname === "/api/kline") {
+      await handleKline(requestUrl, response);
       return;
     }
     if (
