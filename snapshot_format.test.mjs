@@ -119,3 +119,33 @@ test("实际行情压缩后在各 y 值下与原始严格筛选完全一致", as
     );
   }
 });
+
+test("已压缩的实时快照再次压缩时保留全部行和实时元数据", () => {
+  const liveDataset = {
+    schemaVersion: 3,
+    generatedAt: "2026-12-28T02:35:45.000Z",
+    refreshedAt: "2026-12-28T02:35:45.000Z",
+    marketDate: "2026-12-28",
+    baseMarketDate: "2026-12-25",
+    quoteDate: "2026-12-28",
+    quoteTime: "2026-12-28T10:35:42+08:00",
+    realtime: true,
+    mode: "core",
+    total: 2,
+    errorCount: 1,
+    columns: COMPACT_SNAPSHOT_COLUMNS,
+    rows: [
+      ["600001", "实时样例", 11, 10.03, 10.01, 10, 0.0018, 1, 15, 1.2, 0.8, 10],
+      ["600002", "停牌样例", 8, 7.9, 7.8, 7.7, 0.0125, 0, 0, null, null, -0.4],
+    ],
+  };
+
+  const compact = compactSnapshot(liveDataset);
+  assert.deepEqual(compact.rows, liveDataset.rows);
+  assert.equal(compact.realtime, true);
+  assert.equal(compact.refreshedAt, liveDataset.refreshedAt);
+  assert.equal(compact.baseMarketDate, "2026-12-25");
+  assert.equal(compact.quoteDate, "2026-12-28");
+  assert.equal(compact.quoteTime, "2026-12-28T10:35:42+08:00");
+  assert.equal(compact.errorCount, 1);
+});

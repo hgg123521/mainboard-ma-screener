@@ -1,8 +1,9 @@
 import {
   closeIntraday,
   openIntraday,
-} from "./intraday.js?v=6";
+} from "./intraday.js?v=7";
 import { apiUrl } from "./api-config.js?v=1";
+import { fetchDirectKline } from "./direct-market.js?v=1";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const RANGE_OPTIONS = new Set([60, 120, 250]);
@@ -776,13 +777,21 @@ async function loadKline({ force = false } = {}) {
   setLoadingState();
 
   try {
-    const response = await fetch(apiPath(code), {
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    const payload = await response.json();
-    if (!response.ok || !payload.ok || !Array.isArray(payload.bars)) {
-      throw new Error(payload.error || "日 K 线接口暂时不可用");
+    let payload;
+    if (window.__SCREENER_DIRECT_MARKET__ === true) {
+      payload = await fetchDirectKline(code, {
+        limit: 520,
+        signal: controller.signal,
+      });
+    } else {
+      const response = await fetch(apiPath(code), {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      payload = await response.json();
+      if (!response.ok || !payload.ok || !Array.isArray(payload.bars)) {
+        throw new Error(payload.error || "日 K 线接口暂时不可用");
+      }
     }
     if (requestId !== state.requestId || code !== state.code) {
       return;

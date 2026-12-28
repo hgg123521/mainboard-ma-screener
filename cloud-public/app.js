@@ -1,5 +1,6 @@
 import { apiUrl, isCrossOriginApiDeployment } from "./api-config.js?v=1";
-import { openKline } from "./kline.js?v=8";
+import { fetchDirectLiveSnapshot } from "./direct-market.js?v=1";
+import { openKline } from "./kline.js?v=9";
 
 const elements = {
   ySlider: document.querySelector("#ySlider"),
@@ -34,6 +35,9 @@ const elements = {
 const isStaticDeployment =
   window.__SCREENER_STATIC_DEPLOYMENT__ === true;
 const isStandaloneBackup = isCrossOriginApiDeployment();
+const hasDirectMarket =
+  window.__SCREENER_DIRECT_MARKET__ === true &&
+  Boolean(window.__SCREENER_LIVE_BASELINE__);
 const REFRESH_BUTTON_HTML =
   '<span class="button-icon" aria-hidden="true">↻</span>立即刷新';
 
@@ -47,6 +51,7 @@ const state = {
   wasRunning: false,
   autoStartAttempted: false,
   refreshing: false,
+  directInitialized: false,
 };
 
 function formatY(value) {
@@ -428,11 +433,15 @@ function renderScreen() {
   elements.lastUpdated.textContent = `最近刷新：${formatClockTime(
     state.screen.refreshedAt,
   )}`;
-  elements.updateNote.textContent = isStaticDeployment
-    ? `每 60 秒自动检查 · 最近刷新 ${formatClockTime(
+  elements.updateNote.textContent = hasDirectMarket
+    ? `手机直连腾讯行情 · 每 60 秒自动检查 · 最近刷新 ${formatClockTime(
         state.screen.refreshedAt,
       )}`
-    : `当前按 y = ${state.screen.yText} 实时判断`;
+    : isStaticDeployment
+      ? `每 60 秒自动检查 · 最近刷新 ${formatClockTime(
+          state.screen.refreshedAt,
+        )}`
+      : `当前按 y = ${state.screen.yText} 实时判断`;
   renderTable();
 }
 
@@ -637,7 +646,9 @@ function setCloudRefreshBusy(busy) {
   elements.statusDot.classList.toggle("is-busy", busy);
   if (busy) {
     elements.refreshButton.textContent = "正在刷新…";
-    elements.statusText.textContent = "正在检查最新行情";
+    elements.statusText.textContent = hasDirectMarket
+      ? "正在读取手机直连行情"
+      : "正在检查最新行情";
   } else {
     elements.statusDot.classList.remove("is-busy");
     elements.refreshButton.innerHTML = REFRESH_BUTTON_HTML;
@@ -699,6 +710,77 @@ async function fetchCloudDataset(path, timeoutMs) {
   return payload;
 }
 
+function restoreSnapshotStatus() {
+  if (!state.screen) {
+    return;
+  }
+  elements.statusDot.classList.remove("is-busy");
+  elements.statusDot.classList.add("is-ready");
+  elements.statusText.textContent = state.screen.realtime
+    ? `盘中实时行情 · ${state.screen.marketDate}`
+    : `完整收盘行情 · ${state.screen.marketDate}`;
+}
+
+function updateDirectProgress(progress) {
+  const completed = Number(progress?.completed) || 0;
+  const total = Math.max(1, Number(progress?.total) || 1);
+  elements.progressPanel.hidden = false;
+  elements.progressTitle.textContent = "正在读取手机直连行情";
+  elements.progressDetail.textContent =
+    completed >= total
+      ? "行情包读取完成，正在计算均线与筛选结果…"
+      : `已读取 ${completed}/${total} 批实时报价`;
+  elements.progressBar.style.width = `${Math.round(
+    (completed / total) * 100,
+  )}%`;
+}
+
+async function refreshDirectSnapshot({ force, manual }) {
+  const showProgress = manual || !state.directInitialized;
+  if (showProgress) {
+    elements.progressPanel.hidden = false;
+    elements.progressTitle.textContent = "正在读取手机直连行情";
+    elements.progressDetail.textContent = "正在连接腾讯实时行情…";
+    elements.progressBar.style.width = "0%";
+  }
+  try {
+    const result = await fetchDirectLiveSnapshot(
+      window.__SCREENER_LIVE_BASELINE__,
+      {
+        force,
+        onProgress: showProgress ? updateDirectProgress : undefined,
+      },
+    );
+    state.directInitialized = true;
+    if (result.status === "updated" && result.dataset) {
+      applyCloudDataset(result.dataset);
+      return;
+    }
+    restoreSnapshotStatus();
+    if (result.status === "stale") {
+      elements.statusText.textContent = state.screen
+        ? `行情基线待自动更新 · ${state.screen.marketDate}`
+        : "行情基线待自动更新";
+      if (manual) {
+        showError(
+          "手机实时行情已连接，但均线基线还在等待最近一次收盘扫描；当前先保留最近可用行情，稍后会自动更新。",
+        );
+      }
+    }
+  } catch (error) {
+    restoreSnapshotStatus();
+    if (manual) {
+      showError(
+        `手机直连腾讯行情失败：${
+          error.message || "行情接口暂时不可用"
+        }；已保留页面内嵌的最近行情快照，请检查手机网络后重试。`,
+      );
+    }
+  } finally {
+    elements.progressPanel.hidden = true;
+  }
+}
+
 async function refreshCloudSnapshot({ force = false, manual = false } = {}) {
   if (state.refreshing) {
     return;
@@ -707,6 +789,14 @@ async function refreshCloudSnapshot({ force = false, manual = false } = {}) {
     clearError();
   }
   setCloudRefreshBusy(true);
+  if (hasDirectMarket) {
+    try {
+      await refreshDirectSnapshot({ force, manual });
+    } finally {
+      setCloudRefreshBusy(false);
+    }
+    return;
+  }
   try {
     const dataset = await fetchCloudDataset(
       apiUrl(
@@ -727,13 +817,7 @@ async function refreshCloudSnapshot({ force = false, manual = false } = {}) {
     } catch {
       // 已有首屏快照或上一份实时快照时，不因接口临时失败清空结果。
     }
-    if (state.screen) {
-      elements.statusDot.classList.remove("is-busy");
-      elements.statusDot.classList.add("is-ready");
-      elements.statusText.textContent = state.screen.realtime
-        ? `盘中实时行情 · ${state.screen.marketDate}`
-        : `完整收盘行情 · ${state.screen.marketDate}`;
-    }
+    restoreSnapshotStatus();
     if (manual) {
       showError(
         isStandaloneBackup
@@ -850,7 +934,9 @@ if (linkedKlineCode && state.screen) {
 
 if (isStaticDeployment) {
   elements.refreshButton.hidden = false;
-  elements.updateNote.textContent = "每 60 秒自动检查 · 可随时立即刷新";
+  elements.updateNote.textContent = hasDirectMarket
+    ? "手机直连腾讯行情 · 每 60 秒自动检查 · 可随时立即刷新"
+    : "每 60 秒自动检查 · 可随时立即刷新";
   refreshCloudSnapshot();
   state.statusTimer = setInterval(refreshCloudSnapshot, 60_000);
 } else {

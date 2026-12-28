@@ -28,6 +28,7 @@ const STATIC_FILES = [
   "app.js",
   "kline.js",
   "intraday.js",
+  "direct-market.js",
 ];
 
 if (path.dirname(OUTPUT_DIR) !== ROOT) {
@@ -48,6 +49,10 @@ for (const fileName of STATIC_FILES) {
     path.join(OUTPUT_DIR, fileName),
   );
 }
+await copyFile(
+  path.join(ROOT, "kline_data.mjs"),
+  path.join(OUTPUT_DIR, "kline_data.mjs"),
+);
 
 await writeFile(
   path.join(OUTPUT_DIR, "snapshot-data.js"),

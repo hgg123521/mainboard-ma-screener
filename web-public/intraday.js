@@ -1,4 +1,5 @@
 import { apiUrl } from "./api-config.js?v=1";
+import { fetchDirectIntraday } from "./direct-market.js?v=1";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const CACHE_MS = 25_000;
@@ -1035,13 +1036,20 @@ async function loadIntraday({ force = false, silent = false } = {}) {
   }, 30_000);
   setLoadingState({ silent });
   try {
-    const response = await fetch(apiPath(code, date), {
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    const payload = await response.json();
-    if (!response.ok || !payload.ok || !Array.isArray(payload.bars)) {
-      throw new Error(payload.error || "日内分时接口暂时不可用");
+    let payload;
+    if (window.__SCREENER_DIRECT_MARKET__ === true) {
+      payload = await fetchDirectIntraday(code, date, {
+        signal: controller.signal,
+      });
+    } else {
+      const response = await fetch(apiPath(code, date), {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      payload = await response.json();
+      if (!response.ok || !payload.ok || !Array.isArray(payload.bars)) {
+        throw new Error(payload.error || "日内分时接口暂时不可用");
+      }
     }
     if (requestId !== state.requestId || code !== state.code) {
       return;
