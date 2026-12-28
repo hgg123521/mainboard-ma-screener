@@ -1,5 +1,6 @@
 # Local Netlify folder
 .netlify
+pages-public/
 
 # Dependencies and runtime files
 node_modules/

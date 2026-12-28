@@ -1,6 +1,7 @@
 import { getStore } from "@netlify/blobs";
 
 const headers = {
+  "Access-Control-Allow-Origin": "*",
   "Cache-Control": "no-store",
   "Netlify-CDN-Cache-Control":
     "public, max-age=300, stale-while-revalidate=600",

@@ -1,5 +1,12 @@
 # A 股主板均线筛选程序
 
+线上入口：
+
+- 主站：<https://mainboard-ma-screener.netlify.app>
+- 手机备用入口：<https://hgg123521.github.io/mainboard-ma-screener/>
+
+GitHub Pages 备用入口每 30 分钟自动拉取一份紧凑行情快照。即使手机网络无法访问主站实时接口，页面仍可使用内嵌快照完成筛选；实时刷新、日 K 和分时详情需要手机能够访问主站的 Netlify Functions。
+
 本程序扫描沪深主板，先排除 ST、停牌、无成交和上市时间不足以计算
 MA250 的股票，再按可调控的均线差值筛选。
 

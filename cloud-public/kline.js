@@ -1,7 +1,8 @@
 import {
   closeIntraday,
   openIntraday,
-} from "./intraday.js?v=5";
+} from "./intraday.js?v=6";
+import { apiUrl } from "./api-config.js?v=1";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const RANGE_OPTIONS = new Set([60, 120, 250]);
@@ -105,7 +106,7 @@ function apiPath(code) {
     code,
     limit: "520",
   });
-  return `${path}?${query}`;
+  return apiUrl(`${path}?${query}`);
 }
 
 function createSummaryItem(label, value, className = "") {

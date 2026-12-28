@@ -1,3 +1,5 @@
+import { apiUrl } from "./api-config.js?v=1";
+
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const CACHE_MS = 25_000;
 const AUTO_REFRESH_MS = 30_000;
@@ -107,7 +109,7 @@ function apiPath(code, date) {
     window.__SCREENER_STATIC_DEPLOYMENT__ === true
       ? "/.netlify/functions/intraday"
       : "/api/intraday";
-  return `${path}?${new URLSearchParams({ code, date })}`;
+  return apiUrl(`${path}?${new URLSearchParams({ code, date })}`);
 }
 
 function createSummaryItem(label, value, className = "") {

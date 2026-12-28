@@ -1,4 +1,5 @@
-import { openKline } from "./kline.js?v=7";
+import { apiUrl, isCrossOriginApiDeployment } from "./api-config.js?v=1";
+import { openKline } from "./kline.js?v=8";
 
 const elements = {
   ySlider: document.querySelector("#ySlider"),
@@ -32,6 +33,7 @@ const elements = {
 };
 const isStaticDeployment =
   window.__SCREENER_STATIC_DEPLOYMENT__ === true;
+const isStandaloneBackup = isCrossOriginApiDeployment();
 const REFRESH_BUTTON_HTML =
   '<span class="button-icon" aria-hidden="true">↻</span>立即刷新';
 
@@ -707,14 +709,16 @@ async function refreshCloudSnapshot({ force = false, manual = false } = {}) {
   setCloudRefreshBusy(true);
   try {
     const dataset = await fetchCloudDataset(
-      `/.netlify/functions/live-snapshot${force ? "?force=1" : ""}`,
+      apiUrl(
+        `/.netlify/functions/live-snapshot${force ? "?force=1" : ""}`,
+      ),
       35000,
     );
     applyCloudDataset(dataset);
   } catch {
     try {
       const fallback = await fetchCloudDataset(
-        "/.netlify/functions/snapshot",
+        apiUrl("/.netlify/functions/snapshot"),
         12000,
       );
       if (shouldApplyFallback(fallback)) {
@@ -731,7 +735,11 @@ async function refreshCloudSnapshot({ force = false, manual = false } = {}) {
         : `完整收盘行情 · ${state.screen.marketDate}`;
     }
     if (manual) {
-      showError("实时行情暂时不可用，已保留最近可用数据，请稍后重试。");
+      showError(
+        isStandaloneBackup
+          ? "备用站页面正常；当前网络无法连接实时接口，已保留内嵌的最近行情快照。"
+          : "实时行情暂时不可用，已保留最近可用数据，请稍后重试。",
+      );
     }
   } finally {
     setCloudRefreshBusy(false);
@@ -820,7 +828,7 @@ if (state.dataset) {
   renderScreen();
   elements.statusDot.classList.add("is-ready");
   elements.statusText.textContent = isStaticDeployment
-    ? `行情快照已加载 · ${state.screen.marketDate}`
+    ? `${isStandaloneBackup ? "备用站快照" : "行情快照"}已加载 · ${state.screen.marketDate}`
     : `本地行情已加载 · ${state.screen.marketDate}`;
 }
 

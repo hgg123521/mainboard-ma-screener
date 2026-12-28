@@ -8,6 +8,7 @@ import {
 } from "../../intraday_snapshot.mjs";
 
 const headers = {
+  "Access-Control-Allow-Origin": "*",
   "Cache-Control": "no-store, max-age=0",
   "Netlify-CDN-Cache-Control": "no-store",
   "Content-Type": "application/json; charset=utf-8",

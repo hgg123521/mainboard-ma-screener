@@ -24,6 +24,7 @@ const CLOUD_PAYLOAD_FILE = path.join(
 const STATIC_FILES = [
   "index.html",
   "app.css",
+  "api-config.js",
   "app.js",
   "kline.js",
   "intraday.js",
